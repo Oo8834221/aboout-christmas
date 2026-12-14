@@ -1,0 +1,2026 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星光聖誕樹</title>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; }
+  canvas { display:block; width:100%; height:100%; }
+  #hint { position:fixed; left:0; right:0; bottom:7%; text-align:center;
+          color:#f3dcee; font:18px sans-serif; letter-spacing:3px; pointer-events:none; }
+  #flash { position:fixed; inset:0; z-index:20; opacity:0; pointer-events:none; transition:opacity .9s; }
+  /* ===== 信封＋卡片 ===== */
+  #envelope-wrap { position:fixed; inset:0; z-index:10; display:flex;
+                   align-items:center; justify-content:center;
+                   visibility:hidden; pointer-events:none; }
+  #envelope-wrap.show { visibility:visible; pointer-events:auto; cursor:pointer; }
+  #envelope { position:relative; width:min(86vw,560px); aspect-ratio:1.55;
+              margin-top:18vh; transform:translateY(40px) scale(.82); opacity:0;
+              transition:transform 1s cubic-bezier(.22,1,.36,1), opacity .8s; }
+  #envelope-wrap.show #envelope { transform:none; opacity:1; }
+  .env-back { position:absolute; inset:0; border-radius:10px; z-index:1;
+              background:linear-gradient(160deg,#f7e3ee,#eec9dd);
+              box-shadow:0 30px 70px rgba(0,0,0,.65); }
+  /* 卡片：一開始藏在信封裡，打開後往上抽出來 */
+  #card { position:absolute; left:4%; right:4%; top:2%; height:96%; z-index:2;
+          background:#fffafc; border-radius:12px; padding:10px 10px 34px;
+          box-sizing:border-box; box-shadow:0 18px 45px rgba(0,0,0,.45);
+          transform:translateY(0);
+          transition:transform 1.6s cubic-bezier(.22,1,.36,1) .55s; }
+  #envelope.open #card { transform:translateY(-56%); }
+  /* 未打開前，整張卡片都被粉紅色信封蓋住，不會從旁邊或下面跑出來 */
+  .env-cover { position:absolute; inset:0; z-index:2; border-radius:10px;
+               background:linear-gradient(160deg,#f7e3ee,#eec9dd);
+               transition:opacity .5s ease .35s; pointer-events:none; }
+  #envelope.open .env-cover { opacity:0; }
+  #card .caption { text-align:center; color:#b76a96; margin-top:8px;
+                   font:26px "Great Vibes", cursive; }
+  #movie { display:block; width:100%; height:calc(100% - 42px); border:0;
+           background:#000; border-radius:8px; }
+  #movie-fallback a { color:#ffd9ec; }
+  /* 信封前袋：蓋住卡片下半部，影片看起來還插在信封裡 */
+  .env-front { position:absolute; inset:0; z-index:3; border-radius:10px;
+               pointer-events:none;
+               background:
+                 linear-gradient(to top right, transparent 49.6%, #f3d3e4 50%),
+                 linear-gradient(to top left,  transparent 49.6%, #f3d3e4 50%),
+                 linear-gradient(#f9e7f1,#f0c9de);
+               background-size:51% 100%, 51% 100%, 100% 55%;
+               background-position:left bottom, right bottom, left bottom;
+               background-repeat:no-repeat;
+               clip-path:polygon(0 38%, 50% 72%, 100% 38%, 100% 100%, 0 100%); }
+  /* 信封蓋：往上翻開 */
+  .env-flap { position:absolute; left:0; right:0; top:0; height:52%; z-index:4;
+              background:linear-gradient(#fbeef6,#f2cfe1);
+              clip-path:polygon(0 0, 100% 0, 50% 100%);
+              transform-origin:top center;
+              transition:transform 1s cubic-bezier(.22,1,.36,1), z-index 0s .5s; }
+  #envelope.open .env-flap { transform:rotateX(180deg); z-index:0; }
+  .seal { position:absolute; left:50%; top:46%; z-index:5; width:52px; height:52px;
+          margin:-26px 0 0 -26px; border-radius:50%; display:flex;
+          align-items:center; justify-content:center; font-size:24px; color:#fff;
+          background:radial-gradient(circle at 35% 30%, #e88bbd, #b73d7e);
+          box-shadow:0 6px 16px rgba(0,0,0,.35);
+          transition:opacity .45s, transform .45s; }
+  #envelope.open .seal { opacity:0; transform:scale(1.5); }
+  #movie-fallback { display:none; position:absolute; left:10px; right:10px; top:10px;
+                    height:calc(100% - 84px); border-radius:8px; background:#2a1220;
+                    color:#f3dcee; align-items:center; justify-content:center;
+                    text-align:center; padding:20px; box-sizing:border-box;
+                    font:16px/1.7 sans-serif; }
+  #movie-fallback.show { display:flex; }
+  /* ===== 選擇問答題：答完信封才會出現 ===== */
+  #quiz-wrap { position:fixed; inset:0; z-index:15; display:flex;
+               align-items:center; justify-content:center;
+               visibility:hidden; opacity:0; transition:opacity .7s; padding:20px;
+               box-sizing:border-box; }
+  #quiz-wrap.show { visibility:visible; opacity:1; }
+  #quiz { position:relative; width:min(88vw,430px); background:rgba(255,250,252,.96);
+          border-radius:20px; padding:26px 24px 22px; box-sizing:border-box;
+          box-shadow:0 30px 70px rgba(0,0,0,.6); text-align:center;
+          font-family:sans-serif; opacity:0;
+          transition:transform 1.1s cubic-bezier(.22,1,.36,1), opacity .6s; }
+  #quiz-wrap.show #quiz { opacity:1; }
+  /* 題目板進出場：飛出來／飛走，最後一題自然浮現 */
+  #quiz.enter-right { transform:translateX(115vw) rotate(3deg); }
+  #quiz.enter-left  { transform:translateX(-115vw) rotate(-3deg); }
+  #quiz.exit-right  { transform:translateX(120vw) rotate(4deg); }
+  #quiz.exit-left   { transform:translateX(-120vw) rotate(-4deg); }
+  #quiz.natural-in  { transform:translateY(28px) scale(.94); opacity:0; }
+  #quiz.shake { animation:quiz-shake .45s; }
+  @keyframes quiz-shake {
+    0%,100% { transform:translateX(0); }
+    25% { transform:translateX(-9px); }
+    55% { transform:translateX(9px); }
+    80% { transform:translateX(-5px); }
+  }
+  #quiz-progress { color:#e88bbd; font-size:19px; letter-spacing:7px; }
+  #quiz-title { color:#b73d7e; font-size:15px; letter-spacing:3px; margin:8px 0 4px; }
+  #quiz-question { color:#4a2438; font-size:22px; line-height:1.55;
+                   font-weight:700; margin:8px 0 18px; }
+  .quiz-option { display:block; width:100%; margin:10px 0; padding:14px 16px;
+                 border:2px solid #f0c9de; border-radius:999px; background:#fff;
+                 color:#7a3a5c; font-size:17px; font-family:sans-serif;
+                 cursor:pointer; transition:all .2s; }
+  .quiz-option:hover { border-color:#e88bbd; background:#fdf0f6; transform:scale(1.02); }
+  .quiz-option.correct { border-color:#57b67e; background:#e9f8ef; color:#247047; }
+  .quiz-option.wrong { border-color:#e06a6a; background:#fdeeee; color:#a33; }
+  #quiz-feedback { min-height:24px; color:#b76a96; font-size:15px; margin-top:10px; }
+  .confetti-piece { position:fixed; z-index:30; pointer-events:none;
+                    font-size:18px; line-height:1; }
+  .flying-star { position:fixed; z-index:31; pointer-events:none;
+                 color:#f2b705; font-size:30px; line-height:1;
+                 text-shadow:0 0 14px rgba(242,183,5,.9); }
+  #envelope-wrap.show { touch-action:none; }
+  #card { will-change:transform; }
+  /* 刮雪看題目／答錯雪遮住選項要擦掉 */
+  #quiz-question-wrap { position:relative; }
+  #question-snow, #options-snow { position:absolute; inset:-6px; z-index:4;
+                                  border-radius:14px; touch-action:none; cursor:pointer; }
+  #quiz-options-wrap { position:relative; }
+  #options-snow { display:none; }
+  /* 信封緞帶：拖開緞帶才能抽卡片 */
+  #ribbon-v { position:absolute; left:50%; top:0; bottom:0; width:34px; z-index:6;
+              transform:translateX(-50%); pointer-events:none;
+              background:linear-gradient(90deg,#c94f86,#e88bbd,#c94f86);
+              transition:opacity .6s, transform .6s; }
+  #ribbon-h { position:absolute; left:0; right:0; top:46%; height:34px; z-index:6;
+              transform:translateY(-50%); pointer-events:none;
+              background:linear-gradient(#c94f86,#e88bbd,#c94f86);
+              transition:opacity .6s, transform .6s; }
+  #ribbon-bow { position:absolute; left:50%; top:46%; z-index:7; width:76px; height:56px;
+                transform:translate(-50%,-50%); cursor:grab; touch-action:none;
+                transition:opacity .6s; }
+  #envelope.untied #ribbon-v { opacity:0; transform:translateX(-50%) translateY(30px); }
+  #envelope.untied #ribbon-h { opacity:0; transform:translateY(-50%) translateX(60px); }
+  #envelope.untied #ribbon-bow { opacity:0; pointer-events:none; }
+  /* 開場禮物盒三選一 */
+  #gift-wrap { position:fixed; inset:0; z-index:16; display:flex; flex-direction:column;
+               align-items:center; justify-content:center; gap:18px;
+               visibility:hidden; opacity:0; transition:opacity .6s; }
+  #gift-wrap.show { visibility:visible; opacity:1; }
+  #gift-title { color:#f3dcee; font:20px sans-serif; letter-spacing:3px;
+                text-align:center; padding:0 20px; }
+  #gift-row { display:flex; gap:18px; }
+  .gift-box { width:92px; height:92px; border:none; border-radius:16px; cursor:pointer;
+              font-size:52px; background:rgba(255,250,252,.94);
+              box-shadow:0 18px 40px rgba(0,0,0,.5); transition:transform .25s; }
+  .gift-box:hover { transform:translateY(-6px) rotate(-3deg); }
+  .gift-box.shake-box { animation:quiz-shake .45s; }
+  #gift-feedback { color:#f3dcee; font:16px sans-serif; min-height:22px; }
+  /* 答對蓋印章 */
+  #quiz-stamps { position:absolute; right:14px; top:12px; display:flex; gap:6px; }
+  .quiz-stamp { width:34px; height:34px; border-radius:50%; display:flex;
+                align-items:center; justify-content:center; font-size:17px;
+                border:2px dashed #e8b7d0; color:#e8b7d0; background:#fff;
+                transform:rotate(-12deg) scale(0); transition:transform .45s cubic-bezier(.34,1.56,.64,1); }
+  .quiz-stamp.got { transform:rotate(-12deg) scale(1); border-style:solid;
+                    border-color:#c94f86; color:#c94f86; background:#fdf0f6; }
+  /* 手指星塵 */
+  .star-dust { position:fixed; z-index:40; pointer-events:none; color:#ffd9ec;
+               font-size:14px; line-height:1; }
+  /* 輸入名字 */
+  #name-row { display:flex; gap:10px; align-items:center; }
+  #name-input { width:170px; padding:12px 16px; border-radius:999px; border:2px solid #e88bbd;
+                font-size:16px; font-family:sans-serif; text-align:center; outline:none;
+                background:rgba(255,250,252,.96); color:#7a3a5c; }
+  #name-btn { padding:12px 20px; border-radius:999px; border:none; cursor:pointer;
+              background:#c94f86; color:#fff; font-size:16px; font-family:sans-serif; }
+  /* 倒數計時條＋求救按鈕 */
+  #quiz-timer { height:8px; border-radius:99px; background:#f3dcee; overflow:hidden;
+                margin:10px 0 4px; }
+  #quiz-timer-bar { height:100%; width:100%; border-radius:99px;
+                    background:linear-gradient(90deg,#e88bbd,#c94f86); }
+  #quiz-timer-bar.low { background:linear-gradient(90deg,#ff8a8a,#d94f4f); }
+  #help-btn { margin-top:12px; padding:9px 18px; border-radius:999px; cursor:pointer;
+              border:2px dashed #e88bbd; background:#fff; color:#b73d7e;
+              font-size:14px; font-family:sans-serif; }
+  #help-btn:disabled { opacity:.4; cursor:default; }
+  .quiz-option.eliminated { opacity:.25 !important; text-decoration:line-through;
+                            pointer-events:none; }
+  /* 小遊戲：記憶點燈／連點雪球／拖星星 */
+  #game-wrap { position:fixed; inset:0; z-index:17; display:flex;
+               align-items:center; justify-content:center; padding:20px;
+               box-sizing:border-box; visibility:hidden; opacity:0;
+               transition:opacity .6s; }
+  #game-wrap.show { visibility:visible; opacity:1; }
+  #game-card { width:min(90vw,440px); background:rgba(255,250,252,.97);
+               border-radius:20px; padding:26px 24px; box-sizing:border-box;
+               text-align:center; font-family:sans-serif;
+               box-shadow:0 30px 70px rgba(0,0,0,.6); }
+  #game-title { color:#b73d7e; font-size:21px; font-weight:700; margin-bottom:8px; }
+  #game-desc { color:#7a3a5c; line-height:1.6; margin-bottom:16px; }
+  #memory-row { display:flex; justify-content:center; gap:16px; margin:10px 0; }
+  .memory-bulb { width:62px; height:62px; border-radius:50%; border:none; cursor:pointer;
+                 opacity:.35; transition:opacity .2s, transform .2s, box-shadow .2s; }
+  .memory-bulb.lit { opacity:1; transform:scale(1.14); }
+  #snowball-area { position:relative; height:300px; border-radius:16px; overflow:hidden;
+                   background:linear-gradient(#2a1220,#4a2438); }
+  .snowball { position:absolute; top:-46px; width:46px; height:46px; border-radius:50%;
+              border:none; cursor:pointer; font-size:24px; background:#fff;
+              box-shadow:0 6px 16px rgba(0,0,0,.4); }
+  #game-score { color:#b73d7e; font-size:18px; font-weight:700; margin-top:12px; }
+  /* 信封密碼鎖 */
+  #password-wrap { position:fixed; inset:0; z-index:24; display:flex;
+                   align-items:center; justify-content:center; padding:20px;
+                   box-sizing:border-box; visibility:hidden; opacity:0;
+                   transition:opacity .6s; background:rgba(20,5,14,.4); }
+  #password-wrap.show { visibility:visible; opacity:1; }
+  #password-card { width:min(88vw,380px); background:rgba(255,250,252,.97);
+                   border-radius:20px; padding:26px 24px; box-sizing:border-box;
+                   text-align:center; font-family:sans-serif;
+                   box-shadow:0 30px 70px rgba(0,0,0,.6); }
+  #password-card.shake { animation:quiz-shake .45s; }
+  #password-card h2 { color:#b73d7e; margin:0 0 8px; font-size:21px; }
+  #password-card p { color:#7a3a5c; margin:0 0 16px; line-height:1.6; }
+  #password-input { width:170px; padding:13px 16px; border-radius:999px;
+                    border:2px solid #e88bbd; font-size:22px; text-align:center;
+                    letter-spacing:8px; outline:none; color:#7a3a5c;
+                    font-family:sans-serif; }
+  #password-btn { display:block; margin:16px auto 0; padding:12px 30px;
+                  border-radius:999px; border:none; cursor:pointer;
+                  background:#c94f86; color:#fff; font-size:16px;
+                  font-family:sans-serif; }
+  #password-feedback { color:#b76a96; font-size:14px; min-height:20px; margin-top:10px; }
+  /* 長按鎖定答案：按住時粉紅色進度慢慢填滿選項 */
+  .quiz-option { position:relative; overflow:hidden; touch-action:none;
+                 -webkit-user-select:none; user-select:none; }
+  .quiz-option .hold-fill { position:absolute; left:0; top:0; bottom:0; width:0;
+                            background:rgba(232,139,189,.45); pointer-events:none; }
+  .quiz-option .hold-text { position:relative; z-index:1; pointer-events:none; }
+  .quiz-option.holding .hold-fill { width:100%; transition:width .9s linear; }
+  /* 答錯洗牌：選項整組轉一圈換位置 */
+  #quiz-options.shuffling { animation:quiz-shuffle .55s ease-in-out; }
+  @keyframes quiz-shuffle {
+    0% { transform:rotate(0) scale(1); }
+    50% { transform:rotate(2.5deg) scale(.94); }
+    100% { transform:rotate(0) scale(1); }
+  }
+  /* ===== 新增：關卡地圖 ===== */
+  #stage-bar { position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:35;
+               display:flex; align-items:center; gap:4px; padding:6px 12px;
+               border-radius:999px; background:rgba(40,14,30,.55);
+               backdrop-filter:blur(6px); opacity:0; transition:opacity .6s;
+               pointer-events:none; }
+  #stage-bar.show { opacity:1; }
+  .stage-dot { width:30px; height:30px; border-radius:50%; display:flex;
+               align-items:center; justify-content:center; font-size:15px;
+               background:rgba(255,255,255,.12); filter:grayscale(1); opacity:.45;
+               transition:all .4s cubic-bezier(.34,1.56,.64,1); }
+  .stage-dot.done { filter:none; opacity:.85; background:rgba(232,139,189,.35); }
+  .stage-dot.now { filter:none; opacity:1; transform:scale(1.25);
+                   background:#e88bbd; box-shadow:0 0 14px #e88bbd; }
+  .stage-line { width:10px; height:2px; background:rgba(255,255,255,.25); }
+  /* ===== 新增：音樂開關 ===== */
+  #music-btn { position:fixed; top:14px; right:14px; z-index:36; width:42px; height:42px;
+               border-radius:50%; border:none; cursor:pointer; font-size:20px;
+               background:rgba(40,14,30,.55); color:#fff; display:none; }
+  #music-btn.show { display:block; }
+  #music-btn.on { animation:bell-swing 1.2s ease-in-out infinite; }
+  @keyframes bell-swing { 0%,100%{transform:rotate(-12deg)} 50%{transform:rotate(12deg)} }
+  /* ===== 新增：小提示泡泡 ===== */
+  #toast { position:fixed; left:50%; top:18%; z-index:45; transform:translate(-50%,-20px);
+           max-width:80vw; padding:14px 22px; border-radius:18px; text-align:center;
+           background:rgba(255,250,252,.97); color:#b73d7e; font:17px/1.6 sans-serif;
+           box-shadow:0 18px 40px rgba(0,0,0,.5); opacity:0; pointer-events:none;
+           transition:opacity .4s, transform .4s; }
+  #toast.show { opacity:1; transform:translate(-50%,0); }
+  /* ===== 新增：雪球遊戲加分球 ===== */
+  .snowball.gold { background:radial-gradient(circle at 35% 30%,#fff6c8,#f2b705);
+                   box-shadow:0 0 18px #f2b705; }
+  .snowball.coal { background:radial-gradient(circle at 35% 30%,#777,#222); color:#fff; }
+  .pop-text { position:absolute; z-index:5; pointer-events:none; font:bold 20px sans-serif;
+              transform:translate(-50%,-50%); text-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #combo { color:#f2b705; font-weight:700; min-height:20px; margin-top:4px; }
+  /* ===== 新增：默契成績單 ===== */
+  #result-wrap { position:fixed; inset:0; z-index:26; display:flex; align-items:center;
+                 justify-content:center; padding:20px; box-sizing:border-box;
+                 visibility:hidden; opacity:0; transition:opacity .7s; }
+  #result-wrap.show { visibility:visible; opacity:1; }
+  #result-card { width:min(88vw,400px); background:rgba(255,250,252,.97); border-radius:22px;
+                 padding:28px 24px; box-sizing:border-box; text-align:center;
+                 font-family:sans-serif; box-shadow:0 30px 70px rgba(0,0,0,.6);
+                 border:3px double #e8b7d0; transform:scale(.85);
+                 transition:transform .8s cubic-bezier(.34,1.56,.64,1); }
+  #result-wrap.show #result-card { transform:scale(1); }
+  #result-card h2 { color:#b73d7e; margin:0 0 4px; font-size:20px; letter-spacing:3px; }
+  #result-name { color:#7a3a5c; font-size:15px; }
+  #result-score { font-size:64px; font-weight:800; color:#c94f86; margin:10px 0 0; line-height:1.1; }
+  #result-score small { font-size:20px; }
+  #result-title { display:inline-block; margin:10px 0 14px; padding:6px 16px; border-radius:999px;
+                  background:#c94f86; color:#fff; font-size:16px; letter-spacing:2px;
+                  transform:rotate(-3deg) scale(0); transition:transform .5s cubic-bezier(.34,1.56,.64,1); }
+  #result-title.show { transform:rotate(-3deg) scale(1); }
+  #result-stats { color:#7a3a5c; font-size:14px; line-height:1.9; text-align:left;
+                  background:#fdf0f6; border-radius:12px; padding:10px 16px; }
+  #result-btn, #replay-btn { display:block; margin:18px auto 0; padding:13px 30px; border-radius:999px;
+                border:none; cursor:pointer; background:#c94f86; color:#fff; font-size:16px;
+                font-family:sans-serif; box-shadow:0 8px 20px rgba(201,79,134,.45); }
+  #replay-btn { position:fixed; left:50%; bottom:6%; transform:translateX(-50%);
+                z-index:12; display:none; }
+  #replay-btn.show { display:block; }
+  /* ===== 愛心生命值 ===== */
+  #hearts { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:35;
+            font-size:24px; letter-spacing:4px; opacity:0; transition:opacity .5s;
+            pointer-events:none; filter:drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+  #hearts.show { opacity:1; }
+  #hearts.hit { animation:heart-hit .6s; }
+  @keyframes heart-hit { 0%,100%{transform:translateX(-50%) scale(1)}
+                         30%{transform:translateX(-50%) scale(1.4)} 60%{transform:translateX(-55%) scale(1)} }
+  .heart-fall { position:fixed; z-index:46; font-size:28px; pointer-events:none; }
+  /* ===== 懲罰卡 ===== */
+  #penalty-wrap { position:fixed; inset:0; z-index:50; display:flex; align-items:center;
+                  justify-content:center; padding:20px; box-sizing:border-box;
+                  background:rgba(20,5,14,.7); visibility:hidden; opacity:0; transition:opacity .5s; }
+  #penalty-wrap.show { visibility:visible; opacity:1; }
+  #penalty-card { width:min(88vw,380px); background:#fffafc; border-radius:22px; padding:26px 22px;
+                  text-align:center; font-family:sans-serif; box-shadow:0 30px 70px rgba(0,0,0,.6);
+                  box-sizing:border-box; }
+  #penalty-card h2 { color:#d94f4f; margin:0 0 6px; font-size:24px; }
+  #penalty-card p { color:#7a3a5c; line-height:1.6; margin:0 0 14px; }
+  #penalty-task { font-size:18px; font-weight:700; color:#b73d7e; background:#fdf0f6;
+                  border:2px dashed #e88bbd; border-radius:14px; padding:14px; margin-bottom:16px;
+                  line-height:1.6; }
+  .penalty-btn { display:block; width:100%; margin:10px 0 0; padding:13px; border-radius:999px;
+                 font-size:16px; cursor:pointer; font-family:sans-serif; }
+  #rec-area { margin-bottom:6px; }
+  #rec-btn { width:84px; height:84px; border-radius:50%; border:none; cursor:pointer;
+             font-size:34px; background:#fdf0f6; box-shadow:0 0 0 4px #f0c9de; }
+  #rec-btn.recording { background:#ffdddd; box-shadow:0 0 0 4px #e06a6a;
+                       animation:rec-pulse 1s infinite; }
+  @keyframes rec-pulse { 50% { box-shadow:0 0 0 12px rgba(224,106,106,.25); } }
+  #rec-status { color:#7a3a5c; font-size:14px; margin:8px 0; min-height:20px; }
+  #rec-audio { width:100%; margin:4px 0; display:none; }
+  #rec-share { border:none; background:#57b67e; color:#fff; display:none; }
+  #penalty-accept { border:none; background:#c94f86; color:#fff; }
+  #penalty-accept:disabled { opacity:.5; cursor:default; }
+  #penalty-restart { border:2px solid #f0c9de; background:#fff; color:#b73d7e; }
+  /* ===== 快遞簽收單 ===== */
+  #delivery-wrap { position:fixed; inset:0; z-index:48; display:flex; align-items:center;
+                   justify-content:center; padding:16px; box-sizing:border-box;
+                   background:rgba(20,5,14,.55); visibility:hidden; opacity:0; transition:opacity .6s; }
+  #delivery-wrap.show { visibility:visible; opacity:1; }
+  #delivery-card { position:relative; width:min(92vw,400px); background:#fffdf6; border-radius:14px;
+                   padding:20px 20px 18px; box-sizing:border-box; font-family:sans-serif;
+                   box-shadow:0 30px 70px rgba(0,0,0,.6); border-top:10px solid #c94f86;
+                   transform:translateY(60px) rotate(-2deg);
+                   transition:transform .8s cubic-bezier(.34,1.56,.64,1); }
+  #delivery-wrap.show #delivery-card { transform:none; }
+  #delivery-card h2 { margin:0; color:#b73d7e; font-size:20px; text-align:center; letter-spacing:2px; }
+  #delivery-sub { text-align:center; color:#d94f4f; font-weight:700; font-size:17px;
+                  margin:8px 0 12px; animation:blink-note 1.4s ease-in-out infinite; }
+  @keyframes blink-note { 50% { opacity:.55; } }
+  .slip-row { display:flex; border-bottom:1px dashed #e8b7d0; padding:6px 2px; font-size:14px; color:#4a2438; }
+  #slip-to { flex:1; border:none; border-bottom:2px solid #e88bbd; background:transparent;
+             font-size:15px; color:#4a2438; outline:none; padding:2px 4px; font-family:sans-serif; }
+  #slip-to.need { animation:quiz-shake .45s; border-color:#d94f4f; }
+  .slip-row b { width:70px; flex:none; color:#b76a96; font-weight:600; }
+  #sign-label { margin:12px 0 4px; font-size:13px; color:#b76a96; display:flex; justify-content:space-between; }
+  #sign-clear { border:none; background:none; color:#b73d7e; font-size:13px; cursor:pointer; text-decoration:underline; }
+  #sign-pad { display:block; width:100%; height:130px; background:#fff; border:2px dashed #e88bbd;
+              border-radius:10px; touch-action:none; cursor:crosshair; }
+  #signed-stamp { position:absolute; right:22px; bottom:118px; width:104px; height:104px;
+                  border:4px solid #d94f4f; border-radius:50%; color:#d94f4f; display:flex;
+                  flex-direction:column; align-items:center; justify-content:center;
+                  font-weight:800; font-size:21px; line-height:1.15; pointer-events:none;
+                  transform:rotate(-18deg) scale(3); opacity:0;
+                  transition:transform .45s cubic-bezier(.34,1.56,.64,1), opacity .3s; }
+  #signed-stamp small { font-size:11px; font-weight:600; }
+  #signed-stamp.show { transform:rotate(-18deg) scale(1); opacity:.88; }
+  .slip-btn { display:block; width:100%; margin-top:10px; padding:12px; border-radius:999px; border:none;
+              font-size:16px; cursor:pointer; font-family:sans-serif; background:#c94f86; color:#fff; }
+  .slip-btn.alt { background:#57b67e; display:none; }
+  .slip-btn.ghost { background:#fff; color:#b73d7e; border:2px solid #f0c9de; display:none; }
+  #delivery-after { text-align:center; color:#7a3a5c; font-size:14px; margin-top:10px; min-height:20px; }
+  #result-score.fail { color:#d94f4f; }
+  #result-title.fail { background:#d94f4f; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="星光聖誕樹動畫"></canvas>
+<div id="flash"></div>
+<div id="envelope-wrap">
+  <div id="envelope">
+    <div class="env-back"></div>
+    <div id="card">
+      <div id="movie"></div>
+      <div id="movie-fallback"></div>
+      <div class="caption">Merry Christmas</div>
+    </div>
+    <div class="env-cover"></div>
+    <div class="env-front"></div>
+    <div class="env-flap"></div>
+    <div class="seal">✦</div>
+    <div id="ribbon-v"></div>
+    <div id="ribbon-h"></div>
+    <svg id="ribbon-bow" viewBox="0 0 100 74" aria-label="拖開緞帶">
+      <path d="M50 37 L8 12 Q2 37 8 62Z" fill="#e88bbd" stroke="#c94f86" stroke-width="3"/>
+      <path d="M50 37 L92 12 Q98 37 92 62Z" fill="#e88bbd" stroke="#c94f86" stroke-width="3"/>
+      <path d="M44 44 L34 72 L46 66 L52 72 L54 44Z" fill="#d96aa5"/>
+      <circle cx="50" cy="37" r="10" fill="#c94f86"/>
+    </svg>
+  </div>
+</div>
+<div id="gift-wrap">
+  <div id="gift-title">✦ 聖誕驚喜藏在其中一個禮物盒裡 ✦<br>選一個打開看看</div>
+  <div id="gift-row">
+    <button class="gift-box">🎁</button>
+    <button class="gift-box">🎁</button>
+    <button class="gift-box">🎁</button>
+  </div>
+  <div id="name-row" style="display:none">
+    <input id="name-input" type="text" maxlength="12" placeholder="先寫下你的名字">
+    <button id="name-btn">開始</button>
+  </div>
+  <div id="gift-feedback"></div>
+</div>
+<div id="game-wrap">
+  <div id="game-card">
+    <div id="game-title"></div>
+    <div id="game-desc"></div>
+    <div id="game-body"></div>
+    <div id="game-score"></div>
+  </div>
+</div>
+<div id="password-wrap">
+  <div id="password-card">
+    <h2>🔒 信封密碼鎖</h2>
+    <p>緞帶解開了，但信封上了鎖<br>提示：一個對我們很重要的日子（4 個數字）</p>
+    <input id="password-input" type="tel" inputmode="numeric" maxlength="4" placeholder="••••">
+    <button id="password-btn">解鎖</button>
+    <div id="password-feedback"></div>
+  </div>
+</div>
+<div id="quiz-wrap">
+  <div id="quiz">
+    <div id="quiz-stamps">
+      <div class="quiz-stamp">✦</div>
+      <div class="quiz-stamp">✦</div>
+      <div class="quiz-stamp">✦</div>
+    </div>
+    <div id="quiz-progress">★☆☆</div>
+    <div id="quiz-title">✦ 聖誕小問答 ✦</div>
+    <div id="quiz-question-wrap">
+      <div id="quiz-question"></div>
+      <canvas id="question-snow"></canvas>
+    </div>
+    <div id="quiz-options-wrap">
+      <div id="quiz-options"></div>
+      <canvas id="options-snow"></canvas>
+    </div>
+    <div id="quiz-timer"><div id="quiz-timer-bar"></div></div>
+    <button id="help-btn">⛄ 求救：刪掉一個錯的選項</button>
+    <div id="quiz-feedback"></div>
+  </div>
+</div>
+<div id="result-wrap">
+  <div id="result-card">
+    <h2>✦ 聖誕默契成績單 ✦</h2>
+    <div id="result-name"></div>
+    <div id="result-score">0<small> 分</small></div>
+    <div id="result-title"></div>
+    <div id="result-stats"></div>
+    <button id="result-btn">領取聖誕信封 💌</button>
+  </div>
+</div>
+<div id="penalty-wrap">
+  <div id="penalty-card">
+    <h2>💔 愛心用完了！</h2>
+    <p>二選一：錄音接受懲罰就能繼續，<br>不然就從這關重來</p>
+    <div id="penalty-task"></div>
+    <div id="rec-area">
+      <button id="rec-btn" aria-label="錄音">🎙️</button>
+      <div id="rec-status">點麥克風開始錄音，錄完再點一次</div>
+      <audio id="rec-audio" controls></audio>
+      <button class="penalty-btn" id="rec-share">把錄音傳給她 📤</button>
+    </div>
+    <button class="penalty-btn" id="penalty-accept">懲罰完成了 ✓</button>
+    <button class="penalty-btn" id="penalty-restart">我不要，從這關重來</button>
+  </div>
+</div>
+<div id="delivery-wrap">
+  <div id="delivery-card">
+    <h2>📦 聖誕快遞・簽收單</h2>
+    <div id="delivery-sub">第一個禮物已送達，請簽收</div>
+    <div class="slip-row"><b>收件人</b><input id="slip-to" maxlength="12" placeholder="請寫下你的名字"></div>
+    <div class="slip-row"><b>寄件人</b><span id="slip-from"></span></div>
+    <div class="slip-row"><b>品名</b><span id="slip-item"></span></div>
+    <div class="slip-row"><b>送達時間</b><span id="slip-time"></span></div>
+    <div id="sign-label"><span>✍️ 收件人請在下面簽名</span><button id="sign-clear">清除重簽</button></div>
+    <canvas id="sign-pad"></canvas>
+    <div id="signed-stamp">已簽收<small>✦ 聖誕快遞 ✦</small></div>
+    <button class="slip-btn" id="sign-ok">確認簽收</button>
+    <button class="slip-btn alt" id="slip-share">把簽收單傳給她 📤</button>
+    <button class="slip-btn ghost" id="slip-close">開始拆包裹 🎁</button>
+    <div id="delivery-after"></div>
+  </div>
+</div>
+<div id="hearts"></div>
+<div id="stage-bar"></div>
+<button id="music-btn" aria-label="音樂開關">🔔</button>
+<div id="toast"></div>
+<button id="replay-btn">再看一次 ✦</button>
+<div id="hint">✦ 叮咚！有你的快遞 ✦</div>
+<script>
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+let W, H, S, cx, baseY;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  S = Math.min(W / 700, H / 560);   // 整體縮放
+  cx = W / 2;
+  baseY = H / 2 + 110 * S;          // 樹底位置
+}
+addEventListener("resize", resize);
+resize();
+
+// 預先畫好發光點，動畫才會順
+function glowDot(rgb) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.25, `rgba(${rgb},0.8)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  return c;
+}
+const PINK = glowDot("245,205,240");
+const GOLD = glowDot("230,185,90");
+const WHITE = glowDot("220,225,255");
+
+function dot(img, x, y, size, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+}
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// 樹的參數
+const HEIGHT = 250, RADIUS = 95, TURNS = 5.5;
+
+// 螺旋光帶上的粒子：t=0 是樹頂，t=1 是樹底
+const ribbon = Array.from({ length: 5200 }, () => ({
+  t: Math.pow(Math.random(), 0.7),
+  offset: rand(-1, 1),
+  jitter: rand(-2, 2),
+  size: rand(1.5, 4),
+  phase: rand(0, 6.28)
+}));
+
+// 地面金色漣漪
+const ground = Array.from({ length: 3200 }, () => {
+  const ring = Math.random() < 0.65;
+  return {
+    r: ring ? 70 + Math.floor(rand(0, 8)) * 36 + rand(-9, 9) : rand(40, 380),
+    a: rand(0, 6.28),
+    size: rand(1, 3.2),
+    phase: rand(0, 6.28),
+    speed: rand(0.02, 0.09)
+  };
+});
+
+// 飄雪
+const snow = Array.from({ length: 450 }, () => ({
+  x: Math.random(), y: Math.random(),
+  size: rand(1, 4.5), speed: rand(0.008, 0.035), phase: rand(0, 6.28)
+}));
+
+function drawGround(t) {
+  ground.forEach(p => {
+    const a = p.a + t * p.speed;
+    const x = cx + Math.cos(a) * p.r * S;
+    const y = baseY + Math.sin(a) * p.r * 0.38 * S;
+    const twinkle = 0.55 + 0.45 * Math.sin(t * 2 + p.phase);
+    const fade = Math.max(0, 1 - p.r / 400);
+    dot(GOLD, x, y, p.size * S * 1.6, twinkle * fade);
+  });
+}
+
+function drawTree(t) {
+  ribbon.forEach(p => {
+    const angle = p.t * TURNS * Math.PI * 2 - t * 1.2;
+    const radius = p.t * RADIUS + p.jitter;
+    const depth = Math.sin(angle);               // 1 在前面，-1 在後面
+    const width = (3 + p.t * 13) * p.offset;     // 越下面光帶越寬
+    const x = cx + Math.cos(angle) * radius * S;
+    const y = baseY - (1 - p.t) * HEIGHT * S + (depth * radius * 0.3 + width) * S;
+    const light = 0.18 + 0.5 * (depth + 1) / 2;
+    const twinkle = 0.7 + 0.3 * Math.sin(t * 4 + p.phase);
+    const edge = 1 - Math.abs(p.offset) * 0.6;
+    dot(PINK, x, y, p.size * S * 1.5, light * twinkle * edge);
+  });
+}
+
+function drawStar(t) {
+  const x = cx, y = baseY - (HEIGHT + 16) * S;
+  const pulse = 1 + 0.08 * Math.sin(t * 3);
+  dot(GOLD, x, y, 80 * S * pulse, 0.7);
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = (i % 2 === 0 ? 15 : 6.5) * S * pulse;
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#ffeeb0";
+  ctx.fill();
+}
+
+function drawSnow(t) {
+  snow.forEach(s => {
+    const x = s.x * W + Math.sin(t + s.phase) * 8;
+    const y = ((s.y + t * s.speed) % 1) * H;
+    dot(WHITE, x, y, s.size * 1.6, 0.65);
+  });
+}
+
+function drawText() {
+  ctx.globalAlpha = 1;
+  ctx.font = `${Math.max(30, 52 * S)}px "Great Vibes", cursive`;
+  ctx.fillStyle = "#f3dcee";
+  ctx.shadowColor = "#e8a8dc";
+  ctx.shadowBlur = 14;
+  ctx.fillText("Merry Christmas", W * 0.06, H * 0.16);
+  ctx.shadowBlur = 0;
+}
+
+function animate(ms) {
+  const t = ms / 1000;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#050304";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = "lighter";   // 光點疊加會更亮
+  drawGround(t);
+  drawTree(t);
+  drawStar(t);
+  drawSnow(t);
+
+  ctx.globalCompositeOperation = "source-over";
+  drawText();
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ===== 選擇問答題 =====
+// 想換題目改這裡就好：answer 是正確選項的編號，從 0 開始數
+const QUESTIONS = [
+  { q: "如果我突然不開心了，你覺得我最需要什麼？",
+    options: ["A 一個擁抱", "B 陪我說說話", "C 給我一點自己的時間", "D 吃好吃的食物"],
+    answer: 2,
+    right: "答對了，先讓我自己靜一靜 ✦", wrong: "不是這個喔，再想想",
+    // 每個錯誤選項專屬的吐槽（編號對應選項，沒寫的就用上面的 wrong）
+    reactions: { 0: "抱抱很好，但那個當下我還不想被抱 🙈",
+                 1: "那時候我還不想說話啦，再想想",
+                 3: "食物很誘人…但這題不是它 🍰" } },
+  { q: "你覺得自己最需要被獎勵的是什麼？",
+    options: ["A 努力生活的自己", "B 總是顧慮別人的自己",
+              "C 偶爾幼稚，偶爾成熟的反差魅力", "D 能夠遇到這麼棒的女朋友"],
+    answer: 1,
+    right: "答對了，總是顧慮別人的你辛苦了 ✦", wrong: "這是陷阱題，再想想喔",
+    reactions: { 0: "努力生活很棒，但還有更需要被獎勵的地方",
+                 2: "反差魅力確實存在，但不是這題 😏",
+                 3: "嗯…這個確實值得慶祝，但答案不是它 😆" } },
+  { q: "你覺得今年聖誕老公公會送給你什麼？",
+    options: ["A 錢包", "B 客製化商品",
+              "C 綁著緞帶在家等你的湯圓老大", "D 湯圓老大花費三天兩夜精心安排的約會"],
+    answer: 0,
+    right: "答對了，驚喜來了 ✦", wrong: "想得美，再猜一次",
+    reactions: { 1: "客製化很有心，可惜猜錯了",
+                 2: "湯圓老大本人？想得美 😆",
+                 3: "三天兩夜？那是明年的預算了 🤭" } },
+];
+
+// ===== 可自己改的小設定 =====
+const SECRET_MESSAGE = "被你發現了 ✦<br>偷偷告訴你：我超級愛你";  // 點樹頂星星 5 下的隱藏彩蛋
+const RESULT_TITLES = [   // 成績單稱號：分數 ≥ min 就拿到這個稱號
+  { min: 95, title: "心有靈犀・滿分默契王" },
+  { min: 85, title: "超懂我認證" },
+  { min: 75, title: "還算了解我" },
+  { min: 0,  title: "需要再多了解我一點（但還是愛你）" },
+];
+const SNOWBALL_TARGET = 10;   // 雪球遊戲過關分數
+const MAX_HEARTS = 3;         // 愛心數量
+const PASS_SCORE = 75;        // 成績單及格分數，沒到要補考
+// 愛心扣光時隨機抽一個懲罰
+const PENALTIES = [   // 愛心扣光時隨機抽一個，要錄音傳給你
+  "大聲說：「我最愛湯圓老大」",
+  "用最撒嬌的語氣說：「人家下次會更懂你啦～」",
+  "學聖誕老公公「Ho Ho Ho～」笑三聲，要很有感情",
+  "深情地說：「湯圓老大是全世界最可愛的人」",
+  "清唱一句 Jingle Bells 🎵",
+];
+const MIN_RECORD_SECONDS = 2;   // 錄音至少要幾秒才算數
+// 補考題：不及格時要答對這題才能拿到信封
+const MAKEUP_QUESTION = {
+  q: "補考題：誰是全世界最可愛的人？",
+  options: ["A 湯圓老大", "B 湯圓老大本人", "C 還是湯圓老大", "D 以上皆是"],
+  answer: 3,
+};
+// 快遞簽收單（一打開網頁就出現）
+const DELIVERY = {
+  from: "湯圓老大",
+  item: "聖誕驚喜・第 1 份",
+  after: "包裹要闖過關卡才能拆開，準備好了嗎？🎁",   // 簽收後顯示的話
+};
+// 遊戲過程的紀錄，最後算成績單
+const stats = { wrong: 0, timeouts: 0, helps: 0, memoryRetry: 0, snowball: 0, firstTry: 0, penalties: 0 };
+let wrongThisQuestion = 0;
+
+// ===== YouTube 影片：把連結貼在下面引號裡 =====
+// 支援 youtube.com/watch?v=…、youtu.be/…、youtube.com/shorts/… 這幾種連結
+// 影片要設成「公開」或「不公開」（不能是「私人」），而且要允許嵌入
+const YOUTUBE_URL = "https://youtu.be/HeOZlVbL-EI";
+
+function youtubeId(url) {
+  const m = String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  return m ? m[1] : (/^[\w-]{11}$/.test(url) ? url : "");
+}
+const VIDEO_ID = youtubeId(YOUTUBE_URL.trim());
+let ytPlayer = null, ytReady = false, ytFailed = false;
+if (VIDEO_ID) {
+  const tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = () => { ytFailed = true; };
+  document.head.appendChild(tag);
+}
+// YouTube 程式載入後會自動呼叫這個
+window.onYouTubeIframeAPIReady = () => {
+  ytPlayer = new YT.Player("movie", {
+    videoId: VIDEO_ID,
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 },
+    events: {
+      onReady: () => { ytReady = true; },
+      onError: () => { ytFailed = true; showVideoFallback(); },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) {      // 影片播完：煙火＋再看一次
+          fireworks();
+          document.getElementById("replay-btn").classList.add("show");
+        }
+      },
+    },
+  });
+};
+function showVideoFallback() {
+  const fb = document.getElementById("movie-fallback");
+  fb.innerHTML = VIDEO_ID
+    ? `影片載入不了 😢<br><a href="https://youtu.be/${VIDEO_ID}" target="_blank" rel="noopener">點這裡到 YouTube 看影片 ▶</a>`
+    : "信封打開了 ✦<br>（還沒有放 YouTube 連結）";
+  fb.classList.add("show");
+}
+const flash = document.getElementById("flash");
+const hint = document.getElementById("hint");
+const wrap = document.getElementById("envelope-wrap");
+const envelope = document.getElementById("envelope");
+const quizWrap = document.getElementById("quiz-wrap");
+const quizBox = document.getElementById("quiz");
+let opened = false;
+let quizDone = false;
+let quizIndex = 0;
+let quizLocked = false;
+
+// 答對時粉紅雪花和星星爆開，星星再飛到進度條
+function celebrate(fromBtn) {
+  const rect = fromBtn.getBoundingClientRect();
+  const cxp = rect.left + rect.width / 2, cyp = rect.top + rect.height / 2;
+  const pieces = ["✦", "★", "❄", "●", "✿"];
+  const colors = ["#e88bbd", "#f2b705", "#b73d7e", "#ffd9ec", "#fff"];
+  for (let n = 0; n < 38; n++) {
+    const p = document.createElement("div");
+    p.className = "confetti-piece";
+    p.textContent = pieces[n % pieces.length];
+    p.style.color = colors[n % colors.length];
+    p.style.left = cxp + "px"; p.style.top = cyp + "px";
+    document.body.appendChild(p);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 90 + Math.random() * 190;
+    p.animate([
+      { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${Math.cos(angle) * dist - 10}px, ${Math.sin(angle) * dist + 130}px) scale(.4) rotate(${Math.random() * 540 - 270}deg)`, opacity: 0 },
+    ], { duration: 1100 + Math.random() * 500, easing: "cubic-bezier(.22,1,.36,1)" })
+     .onfinish = () => p.remove();
+  }
+  const star = document.createElement("div");
+  star.className = "flying-star";
+  star.textContent = "★";
+  star.style.left = cxp + "px"; star.style.top = cyp + "px";
+  document.body.appendChild(star);
+  const target = document.getElementById("quiz-progress").getBoundingClientRect();
+  star.animate([
+    { transform: "translate(-50%,-50%) scale(1.4)", opacity: 1 },
+    { transform: `translate(${target.left + target.width / 2 - cxp - 15}px, ${target.top + target.height / 2 - cyp - 15}px) scale(.8)`, opacity: 1 },
+  ], { duration: 750, easing: "cubic-bezier(.22,1,.36,1)" })
+   .onfinish = () => star.remove();
+}
+
+// 刮雪：用手指或滑鼠刮開雪層，刮掉一半以上就自動消失
+let questionRevealed = false;
+let optionsClear = true;
+function setupScratch(canvas, label, onDone) {
+  const parent = canvas.parentElement;
+  canvas.style.display = "block";
+  canvas.style.opacity = "1";
+  canvas.width = parent.offsetWidth + 12;
+  canvas.height = parent.offsetHeight + 12;
+  const c = canvas.getContext("2d");
+  c.globalCompositeOperation = "source-over";
+  const grad = c.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, "#ffffff");
+  grad.addColorStop(1, "#f3dcee");
+  c.fillStyle = grad;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = "#b76a96";
+  c.font = "16px sans-serif";
+  c.textAlign = "center";
+  for (let n = 0; n < 26; n++) {
+    c.fillText("❄", Math.random() * canvas.width, Math.random() * canvas.height);
+  }
+  c.font = "bold 17px sans-serif";
+  c.fillStyle = "#a33d74";
+  c.fillText(label, canvas.width / 2, canvas.height / 2 + 6);
+  let scratching = false, done = false, moves = 0;
+  function erase(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    c.globalCompositeOperation = "destination-out";
+    c.beginPath();
+    c.arc(x, y, 34, 0, Math.PI * 2);
+    c.fill();
+    if (++moves % 6 === 0 && !done) {
+      const data = c.getImageData(0, 0, canvas.width, canvas.height).data;
+      let clear = 0, total = 0;
+      for (let i = 3; i < data.length; i += 64) {
+        total++;
+        if (data[i] < 40) clear++;
+      }
+      if (clear / total > 0.42) {
+        done = true;
+        canvas.style.transition = "opacity .5s";
+        canvas.style.opacity = "0";
+        setTimeout(() => { canvas.style.display = "none"; }, 520);
+        onDone();
+      }
+    }
+  }
+  canvas.onpointerdown = (e) => { scratching = true; erase(e); };
+  canvas.onpointermove = (e) => { if (scratching) erase(e); };
+  canvas.onpointerup = canvas.onpointerleave = () => { scratching = false; };
+}
+
+
+function showQuestion() {
+  const item = QUESTIONS[quizIndex];
+  // 第1題從右邊飛出來，第2題從左邊飛出來，第3題自然浮現
+  quizBox.classList.remove("exit-right", "exit-left", "enter-right", "enter-left", "natural-in");
+  quizBox.classList.add(
+    quizIndex === 0 ? "enter-right" :
+    quizIndex === 1 ? "enter-left" : "natural-in");
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    quizBox.classList.remove("enter-right", "enter-left", "natural-in");
+  }));
+  document.getElementById("quiz-progress").textContent =
+    QUESTIONS.map((_, i) => i < quizIndex ? "★" : "☆").join("");
+  document.getElementById("quiz-question").textContent = item.q;
+  document.getElementById("quiz-feedback").textContent = "先刮開雪看題目，再點選項作答";
+  const box = document.getElementById("quiz-options");
+  box.innerHTML = "";
+  item.options.forEach((text, i) => {
+    const btn = document.createElement("button");
+    btn.className = "quiz-option";
+    btn.innerHTML = '<span class="hold-fill"></span><span class="hold-text"></span>';
+    btn.querySelector(".hold-text").textContent = text;
+    // 點選項作答
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (quizLocked || !questionRevealed || !optionsClear) return;
+      answerQuestion();
+    });
+    function answerQuestion() {
+      if (quizLocked) return;
+      const feedback = document.getElementById("quiz-feedback");
+      if (i === item.answer) {
+        quizLocked = true;
+        stopTimer();
+        if (wrongThisQuestion === 0) stats.firstTry++;
+        btn.classList.add("correct");
+        celebrate(btn);
+        soundCorrect(); buzz(60);
+        document.querySelectorAll(".quiz-stamp")[quizIndex].classList.add("got");
+        feedback.textContent = item.right;
+        quizIndex++;
+        setTimeout(() => {
+          if (quizIndex < QUESTIONS.length) {
+            // 答對後題目板飛走，再帶下一題飛出來
+            quizBox.classList.add(quizIndex === 1 ? "exit-right" : "exit-left");
+            setTimeout(() => {
+              quizLocked = false;
+              if (quizIndex === 1) {
+                quizWrap.classList.remove("show");
+                startSnowballGame(() => {
+                  showQuestion();
+                  quizWrap.classList.add("show");
+                });
+              } else {
+                showQuestion();
+              }
+            }, 1000);
+          } else {
+            quizLocked = false;
+            // 全部答對，問答卡消失，信封才出現
+            document.getElementById("quiz-progress").textContent =
+              QUESTIONS.map(() => "★").join("");
+            quizWrap.classList.remove("show");
+            quizDone = true;
+            if (playerName) {
+              document.querySelector("#card .caption").textContent =
+                "Merry Christmas, " + playerName;
+            }
+            // 先出默契成績單，按下按鈕信封才出現
+            setTimeout(() => showResult(() => {
+              setStage(5);
+              wrap.classList.add("show");
+              hint.textContent = "✦ 先拖開緞帶，再把卡片抽出來 ✦";
+            }), 450);
+          }
+        }, 900);
+      } else {
+        soundWrong(); buzz([50, 40, 50]);
+        stats.wrong++; wrongThisQuestion++;
+        loseHeart(() => showQuestion(), () => {});
+        btn.classList.add("wrong");
+        // 選錯的答案每點一次就縮小一點，越點越小
+        const shrinks = Number(btn.dataset.shrinks || 0) + 1;
+        btn.dataset.shrinks = shrinks;
+        const scale = Math.max(0.32, 1 - shrinks * 0.18);
+        btn.style.transform = `scale(${scale})`;
+        btn.style.opacity = Math.max(0.45, 1 - shrinks * 0.15);
+        feedback.textContent = shrinks >= 3
+          ? "這個答案都縮成這樣了，換一個吧"
+          : (item.reactions && item.reactions[i]) || item.wrong;
+        quizBox.classList.remove("shake");
+        void quizBox.offsetWidth;
+        quizBox.classList.add("shake");
+        setTimeout(() => btn.classList.remove("wrong"), 900);
+        // 答錯就全部洗牌，選項換位置，要重新看一次
+        const optionsBox = document.getElementById("quiz-options");
+        optionsBox.classList.remove("shuffling");
+        void optionsBox.offsetWidth;
+        optionsBox.classList.add("shuffling");
+        setTimeout(() => {
+          const shuffled = [...optionsBox.children]
+            .sort(() => Math.random() - 0.5);
+          shuffled.forEach((el) => optionsBox.appendChild(el));
+          optionsClear = false;
+          setupScratch(document.getElementById("options-snow"),
+            "雪積太厚了，擦掉才能繼續 ❄", () => { optionsClear = true; });
+        }, 560);
+      }
+    }
+    box.appendChild(btn);
+  });
+  questionRevealed = false;
+  optionsClear = true;
+  wrongThisQuestion = 0;
+  setStage(quizIndex === 0 ? 2 : 4);
+  currentQuiz = { buttons: [...box.children], answer: item.answer };
+  const helpBtn = document.getElementById("help-btn");
+  helpBtn.disabled = false;
+  helpBtn.textContent = "⛄ 求救：刪掉一個錯的選項";
+  startTimer();
+  document.getElementById("options-snow").style.display = "none";
+  requestAnimationFrame(() => {
+    setupScratch(document.getElementById("question-snow"),
+      "刮開雪，看題目 ❄", () => { questionRevealed = true; });
+  });
+}
+
+
+// 音效（用程式合成，不用音檔）＋手機震動
+let audioCtx = null;
+function playTone(freq, dur, type, delay, vol) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol || 0.16, audioCtx.currentTime + (delay || 0));
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (delay || 0) + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(audioCtx.currentTime + (delay || 0));
+    osc.stop(audioCtx.currentTime + (delay || 0) + dur);
+  } catch (e) {}
+}
+function soundCorrect() { playTone(880, .18); playTone(1174, .22, "sine", .1); playTone(1568, .3, "sine", .2); }
+function soundWrong() { playTone(220, .28, "triangle"); playTone(185, .34, "triangle", .12); }
+function buzz(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
+
+// 手指星塵：滑鼠或手指移動時灑下小星星
+let lastDust = 0;
+document.addEventListener("pointermove", (e) => {
+  const now = Date.now();
+  if (now - lastDust < 70) return;
+  lastDust = now;
+  const dust = document.createElement("div");
+  dust.className = "star-dust";
+  dust.textContent = Math.random() > .5 ? "✦" : "★";
+  dust.style.left = e.clientX + "px";
+  dust.style.top = e.clientY + "px";
+  document.body.appendChild(dust);
+  dust.animate([
+    { transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
+    { transform: `translate(${(Math.random() - .5) * 44 - 7}px, ${26 + Math.random() * 30}px) scale(.3)`, opacity: 0 },
+  ], { duration: 750, easing: "ease-out" }).onfinish = () => dust.remove();
+});
+
+
+
+// ===== 小遊戲 =====
+const gameWrap = document.getElementById("game-wrap");
+function openGame(title, desc) {
+  document.getElementById("game-title").textContent = title;
+  document.getElementById("game-desc").textContent = desc;
+  document.getElementById("game-score").textContent = "";
+  gameWrap.classList.add("show");
+  return document.getElementById("game-body");
+}
+
+// 記憶點燈：看燈亮的順序，照順序點回來
+function startMemoryGame(onDone) {
+  setStage(1);
+  const body = openGame("✦ 記憶點燈 ✦", "看好燈亮起來的順序，再照順序點回來");
+  const colors = ["#ff6b9d", "#ffd166", "#7be0a3", "#7cc7ff"];
+  const tones = [660, 784, 880, 1046];
+  body.innerHTML = '<div id="memory-row"></div>';
+  const row = body.firstElementChild;
+  const bulbs = colors.map((color) => {
+    const b = document.createElement("button");
+    b.className = "memory-bulb";
+    b.style.background = color;
+    row.appendChild(b);
+    return b;
+  });
+  // 三輪：亮的燈越來越多，速度越來越快
+  const ROUNDS = [{ len: 3, gap: 650 }, { len: 5, gap: 520 }, { len: 7, gap: 420 }];
+  let round = 0, sequence = [], fails = 0;
+  // 救援機制：同一輪每錯一次就放慢一點；錯第 2 次起每次少記一個燈（最多少 2 個）
+  function curGap() { return ROUNDS[round].gap + Math.min(fails, 3) * 90; }
+  function curLen() { return ROUNDS[round].len - Math.min(Math.max(fails - 1, 0), 2); }
+  function updateInfo() {
+    document.getElementById("game-score").textContent =
+      `第 ${round + 1} / ${ROUNDS.length} 輪｜要記 ${sequence.length} 個燈` +
+      (fails ? "｜🐢 已放慢" : "");
+  }
+  function newRound() {
+    fails = 0;
+    sequence = Array.from({ length: ROUNDS[round].len }, () => Math.floor(Math.random() * 4));
+    updateInfo();
+    setTimeout(playSequence, 700);
+  }
+  // 答錯後套用救援：順序不變（比較好記），只是變慢、變短
+  function applyMercy() {
+    fails++;
+    const len = curLen();
+    if (len < sequence.length) {
+      sequence = sequence.slice(0, len);
+      showToast(`雪人看不下去了 ⛄<br>這輪改成只要記 ${len} 個燈`, 2000);
+    } else {
+      showToast("燈會亮得慢一點 🐢", 1400);
+    }
+    updateInfo();
+  }
+  let accepting = false, step = 0;
+  function flash(idx) {
+    bulbs[idx].classList.add("lit");
+    bulbs[idx].style.boxShadow = `0 0 26px 8px ${colors[idx]}`;
+    playTone(tones[idx], .3);
+    setTimeout(() => {
+      bulbs[idx].classList.remove("lit");
+      bulbs[idx].style.boxShadow = "";
+    }, 420);
+  }
+  function playSequence() {
+    accepting = false; step = 0;
+    document.getElementById("game-desc").textContent = "看好燈亮起來的順序…";
+    const gap = curGap();
+    sequence.forEach((idx, n) => setTimeout(() => flash(idx), gap * (n + 1)));
+    setTimeout(() => {
+      accepting = true;
+      document.getElementById("game-desc").textContent = "換你了，照順序點回來";
+    }, gap * (sequence.length + 1));
+  }
+  bulbs.forEach((b, idx) => b.addEventListener("click", () => {
+    if (!accepting) return;
+    flash(idx);
+    if (idx === sequence[step]) {
+      step++;
+      if (step === sequence.length) {
+        accepting = false;
+        soundCorrect(); buzz(60);
+        round++;
+        if (round < ROUNDS.length) {
+          document.getElementById("game-desc").textContent = `第 ${round} 輪過關！下一輪更難 ✦`;
+          setTimeout(newRound, 900);
+        } else {
+          document.getElementById("game-desc").textContent = "三輪全部點對了，太厲害了 ✦";
+          setTimeout(() => { gameWrap.classList.remove("show"); onDone(); }, 1000);
+        }
+      }
+    } else {
+      accepting = false;
+      soundWrong(); buzz([50, 40, 50]);
+      stats.memoryRetry++;
+      document.getElementById("game-desc").textContent = "順序不對，扣一顆愛心，再看一次";
+      applyMercy();
+      const dead = loseHeart(
+        () => newRound(),                           // 從這關重來：這一輪換一組新的燈、救援歸零（不會回到第 1 輪）
+        () => setTimeout(playSequence, 600));       // 接受懲罰：繼續這一輪
+      if (!dead) setTimeout(playSequence, 1100);
+    }
+  }));
+  showHearts();
+  setTimeout(newRound, 300);
+}
+
+// 連點雪球：5 秒內拿到至少 SNOWBALL_TARGET 分
+// ❄ 普通雪球 +1｜⭐ 金色星星球 +3｜● 煤炭球（壞孩子名單）-2｜連續點中有連擊加成
+function startSnowballGame(onDone) {
+  setStage(3);
+  const body = openGame("✦ 連點雪球 ✦", `5 秒內拿到 ${SNOWBALL_TARGET} 分！⭐ 金球 +3，小心 ● 煤炭 -2`);
+  body.innerHTML = '<div id="snowball-area"></div><div id="combo"></div>';
+  const area = body.firstElementChild;
+  const comboEl = document.getElementById("combo");
+  const scoreEl = document.getElementById("game-score");
+  let score = 0, remain = 5, playing = true, combo = 0, lastHit = 0;
+  scoreEl.textContent = "0 分｜剩下 5 秒";
+  function popText(x, y, text, color) {
+    const t = document.createElement("div");
+    t.className = "pop-text";
+    t.textContent = text;
+    t.style.left = x + "px"; t.style.top = y + "px"; t.style.color = color;
+    area.appendChild(t);
+    t.animate([
+      { transform: "translate(-50%,-50%) scale(.6)", opacity: 1 },
+      { transform: "translate(-50%,-160%) scale(1.3)", opacity: 0 },
+    ], { duration: 700, easing: "ease-out" }).onfinish = () => t.remove();
+  }
+  const spawner = setInterval(() => {
+    if (!playing) return;
+    const r = Math.random();
+    const kind = r < 0.13 ? "gold" : r < 0.27 ? "coal" : "snow";
+    const ball = document.createElement("button");
+    ball.className = "snowball" + (kind === "snow" ? "" : " " + kind);
+    ball.textContent = kind === "gold" ? "⭐" : kind === "coal" ? "" : "❄";
+    ball.style.left = (4 + Math.random() * 82) + "%";
+    area.appendChild(ball);
+    const speed = kind === "gold" ? 1100 : 1500 + Math.random() * 700;  // 金球掉比較快
+    const fall = ball.animate([
+      { transform: "translateY(0) rotate(0deg)" },
+      { transform: `translateY(360px) rotate(${Math.random() * 260 - 130}deg)` },
+    ], { duration: speed, easing: "linear" });
+    fall.onfinish = () => ball.remove();
+    ball.addEventListener("pointerdown", (e) => {
+      if (!playing) return;
+      const rect = area.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      if (kind === "coal") {
+        score = Math.max(0, score - 2); combo = 0;
+        soundWrong(); buzz(80);
+        popText(x, y, "-2 煤炭！", "#aaa");
+        area.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" },
+                      { transform: "translateX(0)" }], { duration: 250 });
+      } else {
+        const now = Date.now();
+        combo = now - lastHit < 700 ? combo + 1 : 1;
+        lastHit = now;
+        const bonus = combo >= 3 ? 1 : 0;  // 連擊 3 下以上每顆多 +1
+        const gain = (kind === "gold" ? 3 : 1) + bonus;
+        score += gain;
+        playTone(kind === "gold" ? 1568 : 990 + score * 30, .12);
+        if (kind === "gold") playTone(2093, .18, "sine", .08);
+        popText(x, y, "+" + gain, kind === "gold" ? "#f2b705" : "#fff");
+      }
+      comboEl.textContent = combo >= 3 ? `🔥 ${combo} 連擊！` : "";
+      scoreEl.textContent = `${score} 分｜剩下 ${remain} 秒`;
+      ball.remove();
+    });
+  }, 400);
+  const countdown = setInterval(() => {
+    remain--;
+    scoreEl.textContent = `${score} 分｜剩下 ${Math.max(0, remain)} 秒`;
+    if (remain <= 0) {
+      clearInterval(countdown);
+      clearInterval(spawner);
+      playing = false;
+      area.innerHTML = "";
+      comboEl.textContent = "";
+      stats.snowball = Math.max(stats.snowball, score);
+      if (score >= SNOWBALL_TARGET) {
+        soundCorrect(); buzz(60);
+        document.getElementById("game-desc").textContent = `拿到 ${score} 分，過關 ✦`;
+        setTimeout(() => { gameWrap.classList.remove("show"); onDone(); }, 1100);
+      } else {
+        soundWrong();
+        document.getElementById("game-desc").textContent =
+          `只拿到 ${score} 分，還差一點，再試一次`;
+        const retry = document.createElement("button");
+        retry.className = "vote-option";
+        retry.style.cssText = "display:block;width:100%;margin:10px 0;padding:13px;border:2px solid #f0c9de;border-radius:999px;background:#fff;color:#b73d7e;font-size:16px;cursor:pointer";
+        retry.textContent = "再玩一次";
+        retry.addEventListener("click", () => startSnowballGame(onDone));
+        area.appendChild(retry);
+      }
+    }
+  }, 1000);
+}
+
+// 輸入名字：寫了名字才能選禮物盒，名字會出現在後面的卡片上
+let playerName = "";
+const nameInput = document.getElementById("name-input");
+function confirmName() {
+  const name = nameInput.value.trim();
+  if (!name) {
+    nameInput.style.animation = "quiz-shake .45s";
+    setTimeout(() => nameInput.style.animation = "", 500);
+    document.getElementById("gift-feedback").textContent = "先寫下名字，聖誕老公公才知道禮物給誰";
+    return;
+  }
+  playerName = name;
+  soundCorrect();
+  document.getElementById("gift-title").innerHTML =
+    "✦ " + name + "，聖誕驚喜藏在其中一個禮物盒裡 ✦<br>選一個打開看看";
+  document.getElementById("gift-feedback").textContent = "";
+  document.getElementById("name-row").style.display = "none";
+  hint.textContent = "✦ 選一個禮物盒打開 ✦";
+  document.getElementById("music-btn").classList.add("show");
+  startMusic();
+}
+document.getElementById("name-btn").addEventListener("click", confirmName);
+nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") confirmName(); });
+
+// 倒數計時：每題 25 秒，時間到雪會蓋住選項＋洗牌
+let timerInterval = null;
+let currentQuiz = null;
+function startTimer() {
+  stopTimer();
+  const bar = document.getElementById("quiz-timer-bar");
+  let remain = 250;
+  bar.style.width = "100%";
+  bar.classList.remove("low");
+  timerInterval = setInterval(() => {
+    if (penaltyOpen) return;   // 懲罰畫面出現時，計時暫停
+    remain--;
+    bar.style.width = Math.max(0, remain / 2.5) + "%";
+    if (remain <= 70) bar.classList.add("low");
+    if (remain <= 0) {
+      stopTimer();
+      if (quizLocked || !questionRevealed) { startTimer(); return; }
+      soundWrong(); buzz([60, 40, 60]);
+      stats.timeouts++;
+      document.getElementById("quiz-feedback").textContent =
+        "時間到！扣一顆愛心，雪也蓋住選項了";
+      loseHeart(() => showQuestion(), () => {});
+      const optionsBox = document.getElementById("quiz-options");
+      optionsBox.classList.remove("shuffling");
+      void optionsBox.offsetWidth;
+      optionsBox.classList.add("shuffling");
+      setTimeout(() => {
+        const shuffled = [...optionsBox.children].sort(() => Math.random() - 0.5);
+        shuffled.forEach((el) => optionsBox.appendChild(el));
+        optionsClear = false;
+        setupScratch(document.getElementById("options-snow"),
+          "擦掉雪，繼續作答 ❄", () => { optionsClear = true; startTimer(); });
+      }, 560);
+    }
+  }, 100);
+}
+function stopTimer() { if (timerInterval) clearInterval(timerInterval); timerInterval = null; }
+
+// 求救按鈕：每題一次，刪掉一個錯的選項
+document.getElementById("help-btn").addEventListener("click", (e) => {
+  const btn = e.currentTarget;
+  if (!currentQuiz || btn.disabled) return;
+  const wrongs = currentQuiz.buttons.filter((b, idx) =>
+    idx !== currentQuiz.answer && !b.classList.contains("eliminated"));
+  if (!wrongs.length) return;
+  const target = wrongs[Math.floor(Math.random() * wrongs.length)];
+  target.classList.add("eliminated");
+  stats.helps++;
+  btn.disabled = true;
+  btn.textContent = "⛄ 求救用完了";
+  soundCorrect();
+  document.getElementById("quiz-feedback").textContent = "雪人幫你刪掉一個錯的選項了";
+});
+
+// 點背景任何地方，星星爆開
+document.addEventListener("pointerdown", (e) => {
+  for (let n = 0; n < 10; n++) {
+    const dust = document.createElement("div");
+    dust.className = "star-dust";
+    dust.textContent = "✦";
+    dust.style.left = e.clientX + "px";
+    dust.style.top = e.clientY + "px";
+    dust.style.color = ["#ffd9ec", "#f2b705", "#e88bbd"][n % 3];
+    document.body.appendChild(dust);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 34 + Math.random() * 56;
+    dust.animate([
+      { transform: "translate(-50%,-50%) scale(1.2)", opacity: 1 },
+      { transform: `translate(${Math.cos(angle) * dist - 7}px, ${Math.sin(angle) * dist - 7}px) scale(.3)`, opacity: 0 },
+    ], { duration: 650, easing: "ease-out" }).onfinish = () => dust.remove();
+  }
+});
+
+// 開場禮物盒三選一，選對才開始答題
+const giftWrap = document.getElementById("gift-wrap");
+const giftAnswer = Math.floor(Math.random() * 3);
+document.querySelectorAll(".gift-box").forEach((boxEl, idx) => {
+  boxEl.addEventListener("click", () => {
+    if (!playerName) {
+      document.getElementById("gift-feedback").textContent = "先在下面寫下名字喔";
+      nameInput.focus();
+      return;
+    }
+    if (idx === giftAnswer) {
+      boxEl.textContent = "✨";
+      soundCorrect(); buzz(60);
+      document.getElementById("gift-feedback").textContent = "找到了！聖誕問答開始 ✦";
+      setTimeout(() => {
+        giftWrap.classList.remove("show");
+        startMemoryGame(() => {
+          showQuestion();
+          quizWrap.classList.add("show");
+        });
+      }, 950);
+    } else {
+      boxEl.textContent = "⛄";
+      boxEl.classList.remove("shake-box");
+      void boxEl.offsetWidth;
+      boxEl.classList.add("shake-box");
+      soundWrong(); buzz([40, 40, 40]);
+      document.getElementById("gift-feedback").textContent = "雪人搖搖頭，不在這個盒子裡，再選一個";
+    }
+  });
+});
+
+
+
+
+
+// 1. 一打開網頁，先選禮物盒，信封還不會出來
+setTimeout(showDelivery, 1200);   // 一開始先出快遞簽收單，簽收後才出現禮物盒
+
+// 2. 答完題後，按住信封往上拖，把卡片抽出來才播影片
+const card = document.getElementById("card");
+let dragStartY = null;
+let ribbonUntied = false;
+let passwordUnlocked = false;
+const ENVELOPE_PASSWORD = "1006"; // 信封密碼，想換改這裡
+let passwordTries = 0;
+function tryUnlock() {
+  const input = document.getElementById("password-input");
+  const cardEl = document.getElementById("password-card");
+  if (input.value.trim() === ENVELOPE_PASSWORD) {
+    passwordUnlocked = true;
+    document.getElementById("password-wrap").classList.remove("show");
+    soundCorrect(); buzz(80);
+    hint.textContent = "✦ 解鎖了，按住信封往上拖，把卡片抽出來 ✦";
+  } else {
+    soundWrong(); buzz([50, 40, 50]);
+    cardEl.classList.remove("shake");
+    void cardEl.offsetWidth;
+    cardEl.classList.add("shake");
+    // 猜錯越多次，提示越多
+    passwordTries++;
+    const P = ENVELOPE_PASSWORD;
+    document.getElementById("password-feedback").innerHTML =
+      passwordTries >= 6 ? `再給你一個大提示：前兩個數字是 <b>${P.slice(0, 2)}</b>` :
+      passwordTries >= 4 ? `小提示：第一個數字是 <b>${P[0]}</b>` :
+      "密碼不對喔，再想想那個重要的日子";
+    input.value = "";
+  }
+}
+document.getElementById("password-btn").addEventListener("click", tryUnlock);
+document.getElementById("password-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") tryUnlock();
+});
+
+// 先拖開緞帶：按住蝴蝶結往旁邊拉
+const bow = document.getElementById("ribbon-bow");
+let bowStartX = null;
+bow.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  bowStartX = e.clientX;
+});
+bow.addEventListener("pointermove", (e) => {
+  if (bowStartX === null || ribbonUntied) return;
+  const dx = e.clientX - bowStartX;
+  bow.style.transform = `translate(calc(-50% + ${dx}px), -50%) rotate(${dx / 6}deg)`;
+  if (Math.abs(dx) > 110) {
+    ribbonUntied = true;
+    envelope.classList.add("untied");
+    hint.textContent = "✦ 緞帶解開了，還有一道密碼鎖 ✦";
+    setTimeout(() => {
+      document.getElementById("password-wrap").classList.add("show");
+      document.getElementById("password-input").focus();
+    }, 650);
+  }
+});
+bow.addEventListener("pointerup", () => {
+  bowStartX = null;
+  if (!ribbonUntied) bow.style.transform = "translate(-50%,-50%)";
+});
+
+wrap.addEventListener("pointerdown", (e) => {
+  if (!quizDone || opened || !ribbonUntied || !passwordUnlocked) return;
+  dragStartY = e.clientY;
+});
+wrap.addEventListener("pointermove", (e) => {
+  if (dragStartY === null || opened) return;
+  const dy = dragStartY - e.clientY; // 往上拖是正的
+  if (dy > 0) {
+    const pct = Math.min(56, dy * 0.35);
+    card.style.transform = `translateY(-${pct}%)`;
+    if (dy > 165) openEnvelope();
+  }
+});
+wrap.addEventListener("pointerup", () => {
+  if (opened) return;
+  dragStartY = null;
+  card.style.transform = ""; // 拖不夠就彈回去
+});
+wrap.addEventListener("pointercancel", () => {
+  dragStartY = null;
+  if (!opened) card.style.transform = "";
+});
+// 拖不動的話，點兩下也可以打開
+wrap.addEventListener("dblclick", () => {
+  if (!quizDone) return;
+  ribbonUntied = true;
+  passwordUnlocked = true;
+  envelope.classList.add("untied");
+  document.getElementById("password-wrap").classList.remove("show");
+  openEnvelope();
+});
+
+function openEnvelope() {
+  if (!quizDone || opened) return;
+  opened = true;
+  dragStartY = null;
+  card.style.transform = "";
+  hint.textContent = "";
+  wrap.classList.add("show");
+
+  const hasVideo = VIDEO_ID && !ytFailed;
+  if (!hasVideo) showVideoFallback();
+
+  // 以星星為中心閃一下
+  const x = cx + "px", y = baseY - (HEIGHT + 16) * S + "px";
+  flash.style.background = `radial-gradient(circle at ${x} ${y}, #fff, #ffe9b0 25%, transparent 70%)`;
+  flash.style.opacity = 1;
+  setTimeout(() => flash.style.opacity = 0, 350);
+
+  // 信封蓋翻開，卡片往上抽出
+  setTimeout(() => envelope.classList.add("open"), 250);
+
+  // 卡片抽到一半時開始播放，影片就像在信封裡的卡片上播
+  stopMusic();
+  document.getElementById("stage-bar").classList.remove("show");
+  hideHearts();
+  document.getElementById("music-btn").classList.remove("show");
+  setTimeout(() => {
+    if (!hasVideo) { fireworks(); return; }
+    if (!ytReady) {                    // 網路比較慢，播放器還沒好
+      showToast("影片載入中…好了請點影片播放 ▶", 2600);
+      return;
+    }
+    ytPlayer.unMute();
+    ytPlayer.playVideo();
+    // 手機有時候不允許自動播放，2.5 秒後還沒在播就提醒他自己點
+    setTimeout(() => {
+      if (ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING)
+        showToast("點一下影片開始播放 ▶", 2600);
+    }, 2500);
+  }, 900);
+}
+
+// ================= 新增功能 =================
+
+// --- 關卡地圖：讓他知道還有幾關 ---
+const STAGES = ["🎁", "💡", "❓", "❄", "❓", "💌"];
+const stageBar = document.getElementById("stage-bar");
+stageBar.innerHTML = STAGES.map((s, i) =>
+  (i ? '<div class="stage-line"></div>' : "") + `<div class="stage-dot">${s}</div>`).join("");
+function setStage(n) {
+  stageBar.classList.add("show");
+  stageBar.querySelectorAll(".stage-dot").forEach((d, i) => {
+    d.classList.toggle("done", i < n);
+    d.classList.toggle("now", i === n);
+  });
+}
+
+// --- 愛心生命值 ---
+let hearts = MAX_HEARTS;
+let penaltyOpen = false;
+const heartsEl = document.getElementById("hearts");
+function renderHearts() {
+  heartsEl.textContent = "❤️".repeat(hearts) + "🤍".repeat(MAX_HEARTS - hearts);
+}
+function showHearts() { renderHearts(); heartsEl.classList.add("show"); }
+function hideHearts() { heartsEl.classList.remove("show"); }
+// 扣一顆愛心；扣光就跳出懲罰卡。回傳 true 代表愛心用完了
+function loseHeart(onRestart, onContinue) {
+  if (penaltyOpen) return true;
+  hearts = Math.max(0, hearts - 1);
+  renderHearts();
+  heartsEl.classList.remove("hit"); void heartsEl.offsetWidth; heartsEl.classList.add("hit");
+  // 一顆破掉的心掉下去
+  const r = heartsEl.getBoundingClientRect();
+  const f = document.createElement("div");
+  f.className = "heart-fall"; f.textContent = "💔";
+  f.style.left = (r.left + r.width / 2) + "px"; f.style.top = r.top + "px";
+  document.body.appendChild(f);
+  f.animate([{ transform: "translate(-50%,0) rotate(0)", opacity: 1 },
+             { transform: "translate(-50%,160px) rotate(40deg)", opacity: 0 }],
+            { duration: 900, easing: "ease-in" }).onfinish = () => f.remove();
+  if (hearts > 0) return false;
+  penaltyOpen = true;
+  setTimeout(() => showPenalty(onRestart, onContinue), 800);
+  return true;
+}
+function showPenalty(onRestart, onContinue) {
+  const wrapEl = document.getElementById("penalty-wrap");
+  const accept = document.getElementById("penalty-accept");
+  const recBtn = document.getElementById("rec-btn");
+  const recStatus = document.getElementById("rec-status");
+  const recAudio = document.getElementById("rec-audio");
+  const shareBtn = document.getElementById("rec-share");
+  const task = PENALTIES[Math.floor(Math.random() * PENALTIES.length)];
+  document.getElementById("penalty-task").textContent = "🎙️ 錄音懲罰：" + task;
+  soundWrong(); buzz([100, 60, 100, 60, 200]);
+  wrapEl.classList.add("show");
+  // 重設
+  accept.disabled = true;
+  accept.textContent = "錄好並傳給她，才能繼續";
+  recBtn.style.display = "";
+  recBtn.classList.remove("recording");
+  recBtn.textContent = "🎙️";
+  recStatus.textContent = "點麥克風開始錄音，錄完再點一次";
+  recAudio.style.display = "none";
+  recAudio.removeAttribute("src");
+  shareBtn.style.display = "none";
+
+  let recorder = null, chunks = [], stream = null, startAt = 0, blob = null;
+  let musicWasOn = false, tick = null;
+
+  // 這台手機不能錄音時的備案：改成用 LINE 傳語音，倒數 10 秒才能按完成
+  function fallback() {
+    recBtn.style.display = "none";
+    recStatus.innerHTML = "這個瀏覽器不能在網頁裡錄音 😢<br>請直接用 <b>LINE 傳語音訊息</b>給她，內容一樣喔";
+    let wait = 10;
+    accept.textContent = `傳好了 ✓（${wait}）`;
+    tick = setInterval(() => {
+      wait--;
+      if (wait > 0) { accept.textContent = `傳好了 ✓（${wait}）`; return; }
+      clearInterval(tick);
+      accept.disabled = false;
+      accept.textContent = "傳好了 ✓";
+    }, 1000);
+  }
+  if (!navigator.mediaDevices || !window.MediaRecorder) fallback();
+
+  recBtn.onclick = async (e) => {
+    e.stopPropagation();
+    if (recorder && recorder.state === "recording") {
+      if ((Date.now() - startAt) / 1000 < MIN_RECORD_SECONDS) {
+        showToast("太短了啦，認真一點 😤", 1600); buzz(80);
+        return;
+      }
+      recorder.stop();
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      fallback();
+      return;
+    }
+    musicWasOn = musicOn;
+    if (musicOn) stopMusic();       // 錄音時先停背景音樂
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(tick);
+      blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      recAudio.src = URL.createObjectURL(blob);
+      recAudio.style.display = "block";
+      recBtn.classList.remove("recording");
+      recBtn.textContent = "🔁";
+      recStatus.textContent = "錄好了！可以先聽聽看，不滿意就點 🔁 重錄";
+      shareBtn.style.display = "block";
+      if (musicWasOn) startMusic();
+    };
+    recorder.start();
+    startAt = Date.now();
+    recBtn.classList.add("recording");
+    recBtn.textContent = "⏹️";
+    shareBtn.style.display = "none";
+    recAudio.style.display = "none";
+    tick = setInterval(() => {
+      recStatus.textContent = `錄音中… ${Math.floor((Date.now() - startAt) / 1000)} 秒（說完再點一次）`;
+    }, 250);
+  };
+
+  // 傳給她：手機會跳出分享選單（可選 LINE），不支援的話就下載檔案
+  shareBtn.onclick = async (e) => {
+    e.stopPropagation();
+    if (!blob) return;
+    const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+    const file = new File([blob], `聖誕懲罰錄音_${playerName || "你"}.${ext}`, { type: blob.type });
+    let sent = false;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "聖誕懲罰錄音",
+                                text: `${playerName || ""} 的懲罰錄音 🎙️` });
+        sent = true;
+      } catch (err) { /* 他按了取消 */ }
+    } else {
+      const a = document.createElement("a");
+      a.href = recAudio.src; a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      recStatus.innerHTML = "錄音已下載到手機，<b>記得把檔案傳給她</b> 📩";
+      sent = true;
+    }
+    if (sent) {
+      accept.disabled = false;
+      accept.textContent = "懲罰完成了 ✓";
+    } else {
+      recStatus.textContent = "要傳出去才算數喔 😏";
+    }
+  };
+
+  function close(fn) {
+    clearInterval(tick);
+    if (recorder && recorder.state === "recording") recorder.stop();
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    recAudio.pause();
+    wrapEl.classList.remove("show");
+    hearts = MAX_HEARTS;
+    renderHearts();
+    penaltyOpen = false;
+    fn();
+  }
+  accept.onclick = (e) => {
+    e.stopPropagation();
+    if (accept.disabled) return;
+    stats.penalties++; soundCorrect(); close(onContinue);
+  };
+  document.getElementById("penalty-restart").onclick = (e) => {
+    e.stopPropagation(); close(onRestart);
+    showToast("愛心補滿了，這關重來 ❤️", 1800);
+  };
+}
+
+// --- 提示泡泡 ---
+let toastTimer = null;
+function showToast(html, ms) {
+  const t = document.getElementById("toast");
+  t.innerHTML = html;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms || 2600);
+}
+
+// --- 聖誕背景音樂（Jingle Bells，用程式合成）---
+const NOTE = { C: 523, D: 587, E: 659, F: 698, G: 784 };
+const MELODY = [
+  ["E",1],["E",1],["E",2],["E",1],["E",1],["E",2],["E",1],["G",1],["C",1.5],["D",.5],["E",4],
+  ["F",1],["F",1],["F",1.5],["F",.5],["F",1],["E",1],["E",1],["E",.5],["E",.5],
+  ["E",1],["D",1],["D",1],["E",1],["D",2],["G",2],
+];
+let musicOn = false, musicLoop = null;
+function playMelodyOnce() {
+  if (!musicOn) return;
+  const beat = 0.3;
+  let t = 0;
+  MELODY.forEach(([n, len]) => {
+    playTone(NOTE[n], len * beat * 0.95, "sine", t, 0.045);
+    playTone(NOTE[n] * 2, len * beat * 0.5, "triangle", t, 0.012); // 鈴鐺的亮音
+    t += len * beat;
+  });
+  musicLoop = setTimeout(playMelodyOnce, (t + 1.2) * 1000);
+}
+function startMusic() {
+  if (musicOn) return;
+  musicOn = true;
+  document.getElementById("music-btn").classList.add("on");
+  document.getElementById("music-btn").textContent = "🔔";
+  playMelodyOnce();
+}
+function stopMusic() {
+  musicOn = false;
+  clearTimeout(musicLoop);
+  document.getElementById("music-btn").classList.remove("on");
+  document.getElementById("music-btn").textContent = "🔕";
+}
+document.getElementById("music-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  musicOn ? stopMusic() : startMusic();
+});
+
+// --- 默契成績單 ---
+function showResult(onDone) {
+  setStage(5);
+  hideHearts();
+  const score = Math.max(30, 100 - stats.wrong * 7 - stats.timeouts * 5 - stats.helps * 4
+                               - stats.memoryRetry * 3 - stats.penalties * 10);
+  const pass = score >= PASS_SCORE;
+  const title = pass ? RESULT_TITLES.find((r) => score >= r.min).title
+                     : `不及格！（及格是 ${PASS_SCORE} 分）`;
+  document.getElementById("result-name").textContent =
+    (playerName || "你") + " 的闖關結果";
+  const statsEl = document.getElementById("result-stats");
+  statsEl.innerHTML = [
+    `⭐ 一次就答對：${stats.firstTry} / ${QUESTIONS.length} 題`,
+    `❄ 雪球最高分：${stats.snowball} 分`,
+    `💡 點燈點錯：${stats.memoryRetry} 次`,
+    `⛄ 雪人求救：${stats.helps} 次`,
+    `⏰ 超時：${stats.timeouts} 次`,
+    `💔 接受懲罰：${stats.penalties} 次`,
+  ].join("<br>");
+  const scoreEl = document.getElementById("result-score");
+  const titleEl = document.getElementById("result-title");
+  const btn = document.getElementById("result-btn");
+  scoreEl.classList.remove("fail");
+  titleEl.classList.toggle("fail", !pass);
+  titleEl.textContent = title;
+  titleEl.classList.remove("show");
+  btn.style.display = "none";
+  document.getElementById("result-wrap").classList.add("show");
+  // 分數從 0 跳上去
+  let n = 0;
+  const counter = setInterval(() => {
+    n = Math.min(score, n + 2);
+    scoreEl.innerHTML = n + "<small> 分</small>";
+    if (n % 10 === 0) playTone(600 + n * 6, .05, "sine", 0, .06);
+    if (n >= score) {
+      clearInterval(counter);
+      titleEl.classList.add("show");
+      if (pass) {
+        soundCorrect(); buzz([60, 40, 120]);
+        fireworks();
+        btn.textContent = "領取聖誕信封 💌";
+        btn.style.display = "block";
+      } else {
+        scoreEl.classList.add("fail");
+        soundWrong(); buzz([120, 60, 120]);
+        btn.textContent = "我要補考 ✏️";
+        btn.style.display = "block";
+      }
+    }
+  }, 30);
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    if (pass || btn.dataset.passed) {
+      document.getElementById("result-wrap").classList.remove("show");
+      onDone();
+    } else {
+      startMakeup();
+    }
+  };
+  // 補考：答對才能拿信封，答錯可以一直重選（但會被吐槽）
+  function startMakeup() {
+    btn.style.display = "none";
+    const item = MAKEUP_QUESTION;
+    statsEl.style.textAlign = "center";
+    statsEl.innerHTML = `<div style="font-weight:700;font-size:16px;margin-bottom:6px">${item.q}</div>`;
+    const fb = document.createElement("div");
+    fb.style.cssText = "min-height:22px;color:#b76a96;margin-top:6px";
+    item.options.forEach((text, i) => {
+      const b = document.createElement("button");
+      b.className = "quiz-option";
+      b.style.cssText = "font-size:15px;padding:10px 14px;margin:7px 0";
+      b.textContent = text;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (btn.dataset.passed) return;
+        if (i === item.answer) {
+          b.classList.add("correct");
+          celebrate(b);
+          soundCorrect(); buzz(60);
+          btn.dataset.passed = "1";
+          titleEl.classList.remove("fail");
+          titleEl.textContent = "補考及格 ✦ 勉強過關";
+          scoreEl.classList.remove("fail");
+          scoreEl.innerHTML = PASS_SCORE + "<small> 分</small>";
+          fb.textContent = "答對了！這次就放過你 ✦";
+          btn.textContent = "領取聖誕信封 💌";
+          btn.style.display = "block";
+        } else {
+          b.classList.add("wrong");
+          soundWrong(); buzz([50, 40, 50]);
+          fb.textContent = "補考還答錯？再想想 😤";
+          setTimeout(() => b.classList.remove("wrong"), 800);
+        }
+      };
+      statsEl.appendChild(b);
+    });
+    statsEl.appendChild(fb);
+  }
+}
+
+// --- 煙火：在畫面上幾個地方接連爆開 ---
+function burstAt(x, y, count) {
+  const pieces = ["✦", "★", "❄", "✿", "♥"];
+  const colors = ["#e88bbd", "#f2b705", "#ffd9ec", "#fff", "#ff6b9d"];
+  for (let n = 0; n < count; n++) {
+    const p = document.createElement("div");
+    p.className = "confetti-piece";
+    p.textContent = pieces[n % pieces.length];
+    p.style.color = colors[n % colors.length];
+    p.style.left = x + "px"; p.style.top = y + "px";
+    document.body.appendChild(p);
+    const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 160;
+    p.animate([
+      { transform: "translate(-50%,-50%) scale(1.3)", opacity: 1 },
+      { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d + 80}px) scale(.3)`, opacity: 0 },
+    ], { duration: 1200 + Math.random() * 600, easing: "cubic-bezier(.22,1,.36,1)" })
+     .onfinish = () => p.remove();
+  }
+}
+function fireworks() {
+  for (let k = 0; k < 6; k++) {
+    setTimeout(() => {
+      burstAt(W * (0.15 + Math.random() * 0.7), H * (0.15 + Math.random() * 0.4), 26);
+      playTone(300 + Math.random() * 300, .25, "triangle", 0, .05);
+    }, k * 380);
+  }
+}
+
+// --- 影片播完：煙火＋再看一次 ---
+let deliverySigned = false;
+
+
+// --- 快遞簽收單：手寫簽名 → 蓋章 → 傳給她 ---
+const signPad = document.getElementById("sign-pad");
+const sctx = signPad.getContext("2d");
+let signInk = 0, signing = false, lastPt = null;
+function resetSignPad() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const r = signPad.getBoundingClientRect();
+  signPad.width = r.width * dpr; signPad.height = r.height * dpr;
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.lineCap = "round"; sctx.lineJoin = "round";
+  sctx.strokeStyle = "#2b1a24"; sctx.lineWidth = 3;
+  signInk = 0;
+}
+function padPoint(e) {
+  const r = signPad.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+signPad.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  if (deliverySigned) return;
+  signing = true; lastPt = padPoint(e);
+  signPad.setPointerCapture(e.pointerId);
+});
+signPad.addEventListener("pointermove", (e) => {
+  if (!signing) return;
+  const p = padPoint(e);
+  sctx.beginPath(); sctx.moveTo(lastPt.x, lastPt.y); sctx.lineTo(p.x, p.y); sctx.stroke();
+  signInk += Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
+  lastPt = p;
+});
+["pointerup", "pointercancel"].forEach((ev) =>
+  signPad.addEventListener(ev, () => { signing = false; }));
+document.getElementById("sign-clear").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!deliverySigned) resetSignPad();
+});
+
+function showDelivery() {
+  const now = new Date();
+  document.getElementById("slip-to").value = playerName || "";
+  document.getElementById("slip-from").textContent = DELIVERY.from;
+  document.getElementById("slip-item").textContent = DELIVERY.item;
+  document.getElementById("slip-time").textContent =
+    `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ` +
+    `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  document.getElementById("delivery-wrap").classList.add("show");
+  playTone(988, .12); playTone(1319, .2, "sine", .12);   // 叮咚
+  buzz([80, 80, 80]);
+  requestAnimationFrame(resetSignPad);
+}
+
+document.getElementById("sign-ok").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const nameEl = document.getElementById("slip-to");
+  if (!nameEl.value.trim()) {
+    showToast("收件人要寫名字喔 ✍️", 1600);
+    nameEl.classList.remove("need"); void nameEl.offsetWidth; nameEl.classList.add("need");
+    nameEl.focus();
+    return;
+  }
+  if (signInk < 60) {
+    showToast("要好好簽名喔，不能只點一下 ✍️", 1600);
+    signPad.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" },
+                     { transform: "translateX(0)" }], { duration: 300 });
+    return;
+  }
+  deliverySigned = true;
+  nameEl.readOnly = true;
+  nameInput.value = nameEl.value.trim();
+  confirmName();                       // 設定名字、開始背景音樂
+  document.getElementById("signed-stamp").classList.add("show");
+  playTone(160, .2, "triangle", .1, .3); buzz(120);           // 蓋章「咚」
+  setTimeout(() => { soundCorrect(); fireworks(); }, 350);
+  e.currentTarget.style.display = "none";
+  document.getElementById("sign-clear").style.visibility = "hidden";
+  document.getElementById("slip-share").style.display = "block";
+  document.getElementById("slip-close").style.display = "block";
+  document.getElementById("delivery-after").textContent = DELIVERY.after;
+});
+
+// 把簽收單畫成一張圖片，分享或下載
+function slipImage() {
+  const w = 800, h = 720, c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fffdf6"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#c94f86"; g.fillRect(0, 0, w, 22);
+  g.textAlign = "center";
+  g.fillStyle = "#b73d7e"; g.font = "bold 42px sans-serif";
+  g.fillText("📦 聖誕快遞・簽收單", w / 2, 96);
+  g.fillStyle = "#d94f4f"; g.font = "bold 32px sans-serif";
+  g.fillText("第一個禮物已送達，請簽收", w / 2, 150);
+  g.textAlign = "left"; g.font = "28px sans-serif";
+  [["收件人", "slip-to"], ["寄件人", "slip-from"], ["品名", "slip-item"], ["送達時間", "slip-time"]]
+    .forEach(([k, id], i) => {
+      const y = 215 + i * 56;
+      g.fillStyle = "#b76a96"; g.fillText(k, 60, y);
+      const el = document.getElementById(id);
+      g.fillStyle = "#4a2438"; g.fillText(el.value !== undefined ? el.value : el.textContent, 220, y);
+      g.strokeStyle = "#e8b7d0"; g.setLineDash([6, 6]);
+      g.beginPath(); g.moveTo(60, y + 16); g.lineTo(w - 60, y + 16); g.stroke();
+    });
+  g.setLineDash([]);
+  g.fillStyle = "#b76a96"; g.fillText("收件人簽名", 60, 470);
+  g.drawImage(signPad, 60, 490, w - 120, (w - 120) * signPad.height / signPad.width);
+  // 已簽收印章
+  g.save(); g.translate(w - 150, 560); g.rotate(-0.32); g.globalAlpha = .85;
+  g.strokeStyle = "#d94f4f"; g.lineWidth = 7;
+  g.beginPath(); g.arc(0, 0, 92, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = "#d94f4f"; g.textAlign = "center";
+  g.font = "bold 40px sans-serif"; g.fillText("已簽收", 0, 8);
+  g.font = "bold 18px sans-serif"; g.fillText("✦ 聖誕快遞 ✦", 0, 42);
+  g.restore();
+  return new Promise((res) => c.toBlob(res, "image/png"));
+}
+document.getElementById("slip-share").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const blob = await slipImage();
+  const file = new File([blob], `聖誕快遞簽收單_${playerName || "你"}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "聖誕快遞簽收單", text: "第一個禮物已簽收 ✦" }); }
+    catch (err) {}
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    document.getElementById("delivery-after").innerHTML =
+      "簽收單已存到手機，<b>記得傳給她</b> 📩<br>" + DELIVERY.after;
+  }
+});
+document.getElementById("slip-close").addEventListener("click", (e) => {
+  e.stopPropagation();
+  document.getElementById("delivery-wrap").classList.remove("show");
+  setTimeout(() => {
+    giftWrap.classList.add("show");
+    setStage(0);
+  }, 400);
+});
+document.getElementById("replay-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  e.currentTarget.classList.remove("show");
+  if (!ytPlayer) return;
+  ytPlayer.seekTo(0, true);
+  ytPlayer.playVideo();
+});
+
+// --- 隱藏彩蛋：點樹頂星星 5 下 ---
+let starTaps = 0;
+const TAP_LAYERS = ["scene", "gift-wrap", "quiz-wrap", "game-wrap", "envelope-wrap"];
+document.addEventListener("pointerdown", (e) => {
+  if (!TAP_LAYERS.includes(e.target.id)) return;
+  const sx = cx, sy = baseY - (HEIGHT + 16) * S;
+  if (Math.hypot(e.clientX - sx, e.clientY - sy) > 45 * Math.max(S, 0.8)) return;
+  starTaps++;
+  playTone(1046 + starTaps * 120, .15, "sine", 0, .1);
+  if (starTaps < 5) {
+    showToast("✦".repeat(starTaps) + "<br><small>星星好像在發光…</small>", 900);
+  } else {
+    starTaps = 0;
+    burstAt(sx, sy, 50);
+    soundCorrect(); buzz([80, 60, 80]);
+    showToast(SECRET_MESSAGE, 4200);
+  }
+});
+</script>
+</body>
+</html>
