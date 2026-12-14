@@ -468,7 +468,7 @@
 <div id="penalty-wrap">
   <div id="penalty-card">
     <h2>💔 愛心用完了！</h2>
-    <p>二選一：錄音接受懲罰就能繼續，<br>不然就從這關重來</p>
+    <p>沒得選！錄音接受懲罰，<br>傳給她才能繼續 😈</p>
     <div id="penalty-task"></div>
     <div id="rec-area">
       <button id="rec-btn" aria-label="錄音">🎙️</button>
@@ -477,7 +477,6 @@
       <button class="penalty-btn" id="rec-share">把錄音傳給她 📤</button>
     </div>
     <button class="penalty-btn" id="penalty-accept">懲罰完成了 ✓</button>
-    <button class="penalty-btn" id="penalty-restart">我不要，從這關重來</button>
   </div>
 </div>
 <div id="delivery-wrap">
@@ -994,6 +993,7 @@ let audioCtx = null;
 function playTone(freq, dur, type, delay, vol) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = type || "sine";
@@ -1005,6 +1005,44 @@ function playTone(freq, dur, type, delay, vol) {
     osc.stop(audioCtx.currentTime + (delay || 0) + dur);
   } catch (e) {}
 }
+// ===== 修正：切到別的 App（例如 LINE）再回來時，把聲音救回來 =====
+// 手機切出去時會把網頁的聲音暫停；iPhone 用過麥克風之後聲音也常常變小或消失
+function setAudioMode(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {}
+}
+function wakeAudio(rebuild) {
+  setAudioMode("playback");
+  try {
+    if (rebuild && audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+  } catch (e) {}
+}
+function restartMusicLoop() {
+  if (typeof musicOn === "undefined" || !musicOn) return;
+  clearTimeout(musicLoop);
+  playMelodyOnce();           // 從頭重新播，避免音符擠在一起
+}
+let audioNeedsRebuild = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (typeof musicLoop !== "undefined") clearTimeout(musicLoop);
+    return;
+  }
+  wakeAudio(audioNeedsRebuild);
+  audioNeedsRebuild = false;
+  setTimeout(restartMusicLoop, 300);
+});
+// 有些手機一定要點一下螢幕才能恢復聲音：回來後第一次點畫面就補救
+["pointerdown", "touchend"].forEach((ev) => document.addEventListener(ev, () => {
+  if (!audioCtx || audioCtx.state !== "running" || audioNeedsRebuild) {
+    const rebuild = audioNeedsRebuild;
+    audioNeedsRebuild = false;
+    wakeAudio(rebuild);
+    if (rebuild) setTimeout(restartMusicLoop, 100);
+  }
+}, true));
+
 function soundCorrect() { playTone(880, .18); playTone(1174, .22, "sine", .1); playTone(1568, .3, "sine", .2); }
 function soundWrong() { playTone(220, .28, "triangle"); playTone(185, .34, "triangle", .12); }
 function buzz(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
@@ -1594,6 +1632,7 @@ function showPenalty(onRestart, onContinue) {
       return;
     }
     try {
+      setAudioMode("play-and-record");
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       fallback();
@@ -1606,6 +1645,7 @@ function showPenalty(onRestart, onContinue) {
     recorder.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
+      audioNeedsRebuild = true;      // 用過麥克風，之後重建聲音（iPhone 不重建會沒聲音）
       clearInterval(tick);
       blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
       recAudio.src = URL.createObjectURL(blob);
@@ -1614,7 +1654,8 @@ function showPenalty(onRestart, onContinue) {
       recBtn.textContent = "🔁";
       recStatus.textContent = "錄好了！可以先聽聽看，不滿意就點 🔁 重錄";
       shareBtn.style.display = "block";
-      if (musicWasOn) startMusic();
+      wakeAudio(true); audioNeedsRebuild = true;   // 錄完先把聲音系統重建好，再放音樂
+      if (musicWasOn) setTimeout(startMusic, 150);
     };
     recorder.start();
     startAt = Date.now();
@@ -1670,10 +1711,6 @@ function showPenalty(onRestart, onContinue) {
     e.stopPropagation();
     if (accept.disabled) return;
     stats.penalties++; soundCorrect(); close(onContinue);
-  };
-  document.getElementById("penalty-restart").onclick = (e) => {
-    e.stopPropagation(); close(onRestart);
-    showToast("愛心補滿了，這關重來 ❤️", 1800);
   };
 }
 
