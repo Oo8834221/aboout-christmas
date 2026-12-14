@@ -37,8 +37,24 @@
   #envelope.open .env-cover { opacity:0; }
   #card .caption { text-align:center; color:#b76a96; margin-top:8px;
                    font:26px "Great Vibes", cursive; }
-  #movie { display:block; width:100%; height:calc(100% - 42px); border:0;
-           background:#000; border-radius:8px; }
+  /* 卡片上的影片封面，點了會打開大螢幕 */
+  #movie-poster { position:relative; width:100%; height:calc(100% - 42px); border-radius:8px;
+                  background:#000 center/cover no-repeat; cursor:pointer; }
+  #movie-poster span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+                       width:54px; height:38px; border-radius:12px; background:rgba(255,0,0,.88);
+                       color:#fff; font-size:20px; display:flex; align-items:center; justify-content:center; }
+  /* 大螢幕播放 */
+  #theater { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column;
+             align-items:center; justify-content:center; gap:16px; background:rgba(10,2,8,.88);
+             visibility:hidden; opacity:0; transition:opacity .7s; }
+  #theater.show { visibility:visible; opacity:1; }
+  #theater-box { width:min(96vw, calc(80vh * 16 / 9)); aspect-ratio:16/9; border-radius:12px;
+                 overflow:hidden; background:#000; box-shadow:0 0 0 3px #e8b7d0, 0 30px 80px rgba(0,0,0,.7);
+                 transform:scale(.6); transition:transform .8s cubic-bezier(.34,1.56,.64,1); }
+  #theater.show #theater-box { transform:scale(1); }
+  #movie { display:block; width:100%; height:100%; border:0; }
+  #theater-close { border:none; border-radius:999px; padding:10px 22px; cursor:pointer;
+                   background:rgba(255,255,255,.15); color:#fff; font-size:15px; font-family:sans-serif; }
   #movie-fallback a { color:#ffd9ec; }
   /* 信封前袋：蓋住卡片下半部，影片看起來還插在信封裡 */
   .env-front { position:absolute; inset:0; z-index:3; border-radius:10px;
@@ -299,7 +315,7 @@
                 border:none; cursor:pointer; background:#c94f86; color:#fff; font-size:16px;
                 font-family:sans-serif; box-shadow:0 8px 20px rgba(201,79,134,.45); }
   #replay-btn { position:fixed; left:50%; bottom:6%; transform:translateX(-50%);
-                z-index:12; display:none; }
+                z-index:41; display:none; }
   #replay-btn.show { display:block; }
   /* ===== 愛心生命值 ===== */
   #hearts { position:fixed; top:60px; left:50%; transform:translateX(-50%); z-index:35;
@@ -385,7 +401,7 @@
   <div id="envelope">
     <div class="env-back"></div>
     <div id="card">
-      <div id="movie"></div>
+      <div id="movie-poster"><span>▶</span></div>
       <div id="movie-fallback"></div>
       <div class="caption">Merry Christmas</div>
     </div>
@@ -495,6 +511,10 @@
     <button class="slip-btn ghost" id="slip-close">開始拆包裹 🎁</button>
     <div id="delivery-after"></div>
   </div>
+</div>
+<div id="theater">
+  <div id="theater-box"><div id="movie"></div></div>
+  <button id="theater-close">✕ 收起影片</button>
 </div>
 <div id="hearts"></div>
 <div id="stage-bar"></div>
@@ -743,7 +763,7 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 },
     events: {
       onReady: () => { ytReady = true; },
-      onError: () => { ytFailed = true; showVideoFallback(); },
+      onError: () => { ytFailed = true; theater.classList.remove("show"); showVideoFallback(); },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.ENDED) {      // 影片播完：煙火＋再看一次
           fireworks();
@@ -753,6 +773,30 @@ window.onYouTubeIframeAPIReady = () => {
     },
   });
 };
+const theater = document.getElementById("theater");
+const poster = document.getElementById("movie-poster");
+if (VIDEO_ID) poster.style.backgroundImage = `url(https://i.ytimg.com/vi/${VIDEO_ID}/hqdefault.jpg)`;
+function openTheater(play) {
+  theater.classList.add("show");
+  if (play && ytReady) {
+    ytPlayer.unMute();
+    ytPlayer.playVideo();
+    // 手機有時候不允許自動播放，2.5 秒後還沒在播就提醒他自己點
+    setTimeout(() => {
+      if (theater.classList.contains("show") && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING)
+        showToast("點一下影片開始播放 ▶", 2600);
+    }, 2500);
+  } else if (play) {
+    showToast("影片載入中…好了請點影片播放 ▶", 2600);
+  }
+}
+poster.addEventListener("click", (e) => { e.stopPropagation(); openTheater(true); });
+document.getElementById("theater-close").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (ytPlayer && ytReady) ytPlayer.pauseVideo();
+  theater.classList.remove("show");
+  showToast("想再看就點卡片上的影片 ▶", 2200);
+});
 function showVideoFallback() {
   const fb = document.getElementById("movie-fallback");
   fb.innerHTML = VIDEO_ID
@@ -1522,17 +1566,7 @@ function openEnvelope() {
   document.getElementById("music-btn").classList.remove("show");
   setTimeout(() => {
     if (!hasVideo) { fireworks(); return; }
-    if (!ytReady) {                    // 網路比較慢，播放器還沒好
-      showToast("影片載入中…好了請點影片播放 ▶", 2600);
-      return;
-    }
-    ytPlayer.unMute();
-    ytPlayer.playVideo();
-    // 手機有時候不允許自動播放，2.5 秒後還沒在播就提醒他自己點
-    setTimeout(() => {
-      if (ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING)
-        showToast("點一下影片開始播放 ▶", 2600);
-    }, 2500);
+    setTimeout(() => openTheater(true), 900);   // 卡片抽出來後，影片放大播放
   }, 900);
 }
 
@@ -2036,6 +2070,7 @@ document.getElementById("replay-btn").addEventListener("click", (e) => {
   e.stopPropagation();
   e.currentTarget.classList.remove("show");
   if (!ytPlayer) return;
+  theater.classList.add("show");
   ytPlayer.seekTo(0, true);
   ytPlayer.playVideo();
 });
